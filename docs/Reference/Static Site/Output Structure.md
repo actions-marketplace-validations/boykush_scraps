@@ -6,14 +6,24 @@ Build output is written to the directory configured by `output_dir`
 ```bash
 ❯ tree _site
 _site
-├── index.html              # README.md or scrap index
+├── index.html              # home: the updated view
+├── about/
+│   └── index.html          # README.md, when present
+├── backlinks/
+│   └── index.html          # most linked first
 ├── scraps/
+│   ├── index.html          # every scrap, grouped by the title's initial
 │   ├── getting-started.html
 │   └── guide/
 │       └── links.html
 ├── main.css
 └── search_index.json       # when build_search_index = true
 ```
+
+`scraps/index.html` lists every scrap on a single page, grouped by the
+title's initial with a jump bar and no pagination, so a wiki can be browsed
+whole however large it grows. The root index and `backlinks/` stay
+paginated; see [[Reference/Static Site/Sort and Pagination]].
 
 Each Markdown file is converted to a slugified HTML file under `scraps/`.
 Folders become path segments — the same folders that form

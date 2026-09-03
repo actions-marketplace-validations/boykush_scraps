@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Fail if the generated token CSS is stale, or a colour role misses WCAG AA"
+#MISE depends=["tokens:check-contrast", "tokens:check-generated"]
+echo '✅ All token checks passed!'

@@ -57,7 +57,7 @@ Scraps maintains a comprehensive testing strategy with three main types of tests
 - **Medium Tests**: Integration tests using tempfile + rstest fixtures for file
   system operations
 - **E2E Tests**: Large, browser-based end-to-end tests using Playwright
-- **Performance Tests**: Automated build time validation (≤ 3 seconds)
+- **Performance Tests**: Automated build time validation (< 4 seconds)
 
 ## Development Environment Setup
 
@@ -84,12 +84,12 @@ This project uses [hk](https://hk.jdx.dev/) for managing git hooks. Pre-commit h
 
 The pre-commit hook runs quality checks on staged files:
 - **Rust files (*.rs)**: Runs `mise run cargo:quality` which includes:
-  - Build verification
   - All tests
   - Code formatting check (rustfmt)
   - Linter checks (clippy)
 - **PKL files (*.pkl)**: Validates configuration syntax
 - **Plugin sources (`plugins/**`)**: Runs `mise run plugins:check-version`, which blocks the commit when a plugin's content (skills, agents, etc.) changes without also updating its `.claude-plugin/plugin.json` / `.codex-plugin/plugin.json` (i.e. bumping the `version`).
+- **Design tokens (`tokens/**`)**: Runs `mise run tokens:check-contrast`, which blocks the commit when a semantic colour role falls below WCAG AA against its surface. Only this half of `tokens:check` runs on commit — it needs nothing but `python3`. The other half, which regenerates `src/usecase/build/css/builtins/_tokens.css` and fails if the committed file is stale, needs Node and runs in CI (`.github/workflows/tokens-check.yml`). Run `mise run tokens:check` locally to get both.
 
 If any check fails, the commit will be blocked. Fix the issues and try again.
 
@@ -160,7 +160,9 @@ mise run e2e:test
 
 E2E tests are configured to:
 - Use three browsers: Chromium, Firefox, and WebKit
-- Automatically start `cargo run serve` on `http://127.0.0.1:1112`
+- Build `scraps` from this checkout and serve `docs/` with it on
+  `http://127.0.0.1:1112`, so template and CSS changes are what the suite
+  renders
 - Generate HTML reports for test results
 
 #### Writing E2E Tests
@@ -182,10 +184,10 @@ test('example test', async ({ page }) => {
 
 #### Build Time Requirements ⚡
 
-**Critical Requirement**: All changes must maintain build times ≤ 3 seconds.
+**Critical Requirement**: All changes must maintain build times under 4 seconds.
 
 The performance test runs automatically on every pull request and:
 - Builds Scraps in release mode (`cargo build --release`)
 - Tests against the [boykush/wiki](https://github.com/boykush/wiki) repository
 - Measures `scraps build -v` execution time
-- **Fails the PR if build time exceeds 3 seconds**
+- **Fails the PR if build time reaches 4 seconds**

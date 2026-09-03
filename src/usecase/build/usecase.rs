@@ -1,21 +1,19 @@
 use super::renderer::BuildRenderer;
 use crate::error::ScrapsResult;
 use crate::usecase::progress::{Progress, Stage};
-use chrono_tz::Tz;
 use rayon::iter::IntoParallelIterator;
 use rayon::prelude::*;
 use scraps_libs::{
     html::{self, EmbedMode},
-    model::{base_url::BaseUrl, scrap::Scrap, tags::Tags},
+    model::{scrap::Scrap, tags::Tags},
 };
 use tracing::{span, Level};
 
 use super::model::{
     backlinks_map::BacklinksMap,
-    css::CssMetadata,
-    html::HtmlMetadata,
-    list_view_configs::ListViewConfigs,
+    build_config::BuildConfig,
     scrap_detail::{ScrapDetail, ScrapDetails},
+    site_nav::SiteNav,
 };
 use std::collections::HashMap;
 
@@ -32,12 +30,17 @@ impl BuildUsecase {
         readme_text: &Option<String>,
         progress: &PG,
         renderer: &BR,
-        base_url: &BaseUrl,
-        timezone: Tz,
-        html_metadata: &HtmlMetadata,
-        css_metadata: &CssMetadata,
-        list_view_configs: &ListViewConfigs,
+        config: &BuildConfig,
     ) -> ScrapsResult<usize> {
+        let BuildConfig {
+            base_url,
+            timezone,
+            html_metadata,
+            css_metadata,
+            list_view_configs,
+        } = config;
+        let timezone = *timezone;
+
         progress.start_stage(&Stage::ReadScraps);
         let span_read_scraps = span!(Level::INFO, "read_scraps").entered();
 
@@ -62,6 +65,17 @@ impl BuildUsecase {
 
         let scraps = scrap_details.to_scraps();
         let backlinks_map = BacklinksMap::new(&scraps);
+        let scraps_by_key: HashMap<_, _> = scraps
+            .iter()
+            .map(|scrap| (scrap.self_key(), scrap.clone()))
+            .collect();
+        let site_nav = SiteNav::new(
+            scraps.len(),
+            Tags::new(&scraps),
+            list_view_configs.build_search_index,
+            timezone,
+            readme_content.is_some(),
+        );
         span_read_scraps.exit();
         progress.complete_stage(&Stage::ReadScraps, &scrap_details.len());
 
@@ -76,9 +90,16 @@ impl BuildUsecase {
             list_view_configs,
             &scrap_details,
             &backlinks_map,
-            &readme_content,
+            &site_nav,
         )?;
         span_generate_html_indexes.exit();
+
+        // generate html about page from README, when present
+        if let Some(readme) = &readme_content {
+            let span_generate_html_about = span!(Level::INFO, "generate_html_about").entered();
+            renderer.render_about(base_url, html_metadata, readme, &backlinks_map, &site_nav)?;
+            span_generate_html_about.exit();
+        }
 
         // generate html scraps
         let span_generate_html_scraps = span!(Level::INFO, "generate_html_scraps").entered();
@@ -89,32 +110,44 @@ impl BuildUsecase {
                 let _span_generate_html_scrap = span!(Level::INFO, "generate_html_scrap").entered();
                 renderer.render_scrap(
                     base_url,
-                    timezone,
                     html_metadata,
                     &scrap_detail,
                     &backlinks_map,
+                    &scraps_by_key,
+                    &site_nav,
                 )
             })?;
         span_generate_html_scraps.exit();
 
+        // generate html scraps index
+        let span_generate_html_scraps_index =
+            span!(Level::INFO, "generate_html_scraps_index").entered();
+        renderer.render_scraps_index(
+            base_url,
+            html_metadata,
+            &scrap_details,
+            &backlinks_map,
+            &site_nav,
+        )?;
+        span_generate_html_scraps_index.exit();
+
         // generate html tags index
         let span_generate_html_tags_index =
             span!(Level::INFO, "generate_html_tags_index").entered();
-        renderer.render_tags_index(base_url, html_metadata, &scraps, &backlinks_map)?;
+        renderer.render_tags_index(base_url, html_metadata, &scraps, &backlinks_map, &site_nav)?;
         span_generate_html_tags_index.exit();
 
         // generate html tags
         let span_generate_html_tags = span!(Level::INFO, "generate_html_tags").entered();
-        let tags = Tags::new(&scraps);
-        tags.iter().par_bridge().try_for_each(|tag| {
+        site_nav.tags.iter().par_bridge().try_for_each(|tag| {
             let _span_render_tag = span!(Level::INFO, "generate_html_tag").entered();
-            renderer.render_tag(base_url, html_metadata, tag, &backlinks_map)
+            renderer.render_tag(base_url, html_metadata, tag, &backlinks_map, &site_nav)
         })?;
         span_generate_html_tags.exit();
 
         progress.complete_stage(&Stage::GenerateHtml, &{
             index_page_count + scrap_details.len() + 1 + // tags index
-                tags.len()
+                site_nav.tags.len()
         });
 
         // generate css
@@ -139,19 +172,38 @@ impl BuildUsecase {
 
 #[cfg(test)]
 mod tests {
-    use crate::usecase::build::model::{color_scheme::ColorScheme, paging::Paging, sort::SortKey};
+    use crate::usecase::build::model::{
+        color_scheme::ColorScheme, css::CssMetadata, html::HtmlMetadata,
+        list_view_configs::ListViewConfigs, paging::Paging,
+    };
     use crate::usecase::build::renderer::tests::BuildRendererTest;
     use crate::usecase::progress::tests::ProgressTest;
 
     use super::*;
     use scraps_libs::lang::LangCode;
+    use scraps_libs::model::base_url::BaseUrl;
     use url::Url;
+
+    fn build_config(build_search_index: bool) -> BuildConfig {
+        BuildConfig {
+            base_url: BaseUrl::new(Url::parse("http://localhost:1112/").unwrap()).unwrap(),
+            timezone: chrono_tz::UTC,
+            html_metadata: HtmlMetadata::new(
+                &LangCode::default(),
+                "Scrap",
+                &Some("Scrap Wiki".to_string()),
+                &Some(Url::parse("https://github.io/image.png").unwrap()),
+            ),
+            css_metadata: CssMetadata::new(&ColorScheme::OsSetting),
+            list_view_configs: ListViewConfigs::new(&build_search_index, &Paging::Not),
+        }
+    }
 
     #[test]
     fn it_run() {
         let scraps_with_ts = vec![
             (
-                Scrap::new("test1", &None, &concat!("# header1\n", "## header2\n")),
+                Scrap::new("test1", &None, concat!("# header1\n", "## header2\n")),
                 Some(0i64),
             ),
             (Scrap::new("test2", &None, "[[test1]]\n"), Some(0i64)),
@@ -161,16 +213,6 @@ mod tests {
 
         let progress = ProgressTest::new();
         let renderer = BuildRendererTest::new();
-        let base_url = BaseUrl::new(Url::parse("http://localhost:1112/").unwrap()).unwrap();
-        let timezone = chrono_tz::UTC;
-        let html_metadata = &HtmlMetadata::new(
-            &LangCode::default(),
-            "Scrap",
-            &Some("Scrap Wiki".to_string()),
-            &Some(Url::parse("https://github.io/image.png").unwrap()),
-        );
-        let css_metadata = &CssMetadata::new(&ColorScheme::OsSetting);
-        let list_view_configs = ListViewConfigs::new(&true, &SortKey::LinkedCount, &Paging::Not);
 
         let usecase = BuildUsecase::new();
         let result = usecase
@@ -179,11 +221,7 @@ mod tests {
                 &readme_text,
                 &progress,
                 &renderer,
-                &base_url,
-                timezone,
-                html_metadata,
-                css_metadata,
-                &list_view_configs,
+                &build_config(true),
             )
             .unwrap();
         assert_eq!(result, 2);
@@ -193,7 +231,7 @@ mod tests {
     fn it_run_when_build_search_index_is_false() {
         let scraps_with_ts = vec![
             (
-                Scrap::new("test1", &None, &concat!("# header1\n", "## header2\n")),
+                Scrap::new("test1", &None, concat!("# header1\n", "## header2\n")),
                 Some(0i64),
             ),
             (Scrap::new("test2", &None, "[[test1]]\n"), Some(0i64)),
@@ -201,16 +239,6 @@ mod tests {
 
         let progress = ProgressTest::new();
         let renderer = BuildRendererTest::new();
-        let base_url = BaseUrl::new(Url::parse("http://localhost:1112/").unwrap()).unwrap();
-        let timezone = chrono_tz::UTC;
-        let html_metadata = &HtmlMetadata::new(
-            &LangCode::default(),
-            "Scrap",
-            &Some("Scrap Wiki".to_string()),
-            &Some(Url::parse("https://github.io/image.png").unwrap()),
-        );
-        let css_metadata = &CssMetadata::new(&ColorScheme::OsSetting);
-        let list_view_configs = ListViewConfigs::new(&false, &SortKey::LinkedCount, &Paging::Not);
 
         let usecase = BuildUsecase::new();
         let result = usecase
@@ -219,11 +247,7 @@ mod tests {
                 &None,
                 &progress,
                 &renderer,
-                &base_url,
-                timezone,
-                html_metadata,
-                css_metadata,
-                &list_view_configs,
+                &build_config(false),
             )
             .unwrap();
         assert_eq!(result, 2);

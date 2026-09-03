@@ -51,12 +51,15 @@ async function mockExternalRequests(page: Page) {
       return route.fulfill({ contentType: 'text/javascript', body: FUSE_STUB });
     }
     if (url.includes('cdn.jsdelivr.net/npm/mermaid')) {
-      return route.fulfill({ contentType: 'text/javascript', body: 'export default {};' });
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: 'export default { initialize() {}, run() {} };',
+      });
     }
     if (url.includes('cdnjs.cloudflare.com') && url.includes('highlight')) {
       return route.fulfill({ contentType: 'text/javascript', body: 'window.hljs = { highlightAll() {} };' });
     }
-    // Fonts, theme CSS, anything else external: empty 200 so nothing blocks.
+    // Fonts and anything else external: empty 200 so nothing blocks.
     return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
   });
 }
@@ -71,8 +74,31 @@ test('get home', async ({ page }) => {
   // Expect a title "to contain" a substring.
   await expect(page).toHaveTitle(/Scraps Doc/);
 
-  const readme_content = await page.locator('[class="readme-block"]').textContent();
-  expect(readme_content).toContain('What is Scraps?');
+  // The home is a designed listing — the README renders at /about/ instead.
+  await expect(page.locator('div.index .links-block')).toBeVisible();
+  await expect(page.locator('.readme-block')).toHaveCount(0);
+});
+
+test('readme renders at its own about page', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.locator('.sidebar .brand-block a.about').click();
+
+  await expect(page).toHaveURL(/\/about\/$/);
+  const about_content = await page.locator('div.about .content').textContent();
+  expect(about_content).toContain('What is Scraps?');
+});
+
+test('sort views are always generated', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.sidebar nav.views .item.active')).toHaveText(/updated/);
+
+  await page.goto('/backlinks/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.sidebar nav.views .item.active')).toHaveText(/backlinks/);
+
+  await page.goto('/scraps/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.sidebar nav.views .item.active')).toHaveText(/all scraps/);
+  await expect(page.locator('.jump-bar .jump').first()).toBeVisible();
+  await expect(page.locator('section.title-group').first()).toBeVisible();
 });
 
 test('search scraps', async ({ page }) => {

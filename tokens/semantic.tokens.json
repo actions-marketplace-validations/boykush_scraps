@@ -1,0 +1,290 @@
+{
+  "color": {
+    "surface": {
+      "$description": "Page ground.",
+      "light": {
+        "$value": "{color.nord.6}"
+      },
+      "dark": {
+        "$value": "{color.nord.0}"
+      }
+    },
+    "surface-raised": {
+      "$description": "Separated from the ground without elevation: code blocks, inputs. No shadow — compiler output does not float.",
+      "light": {
+        "$value": "#ffffff"
+      },
+      "dark": {
+        "$value": "{color.nord.1}"
+      }
+    },
+    "text": {
+      "$description": "Body. 6.40:1 on light, 10.85:1 on dark.",
+      "light": {
+        "$value": "{color.nord.3}"
+      },
+      "dark": {
+        "$value": "{color.nord.6}"
+      }
+    },
+    "text-muted": {
+      "$description": "Metadata: namespace, counts, timestamps. 4.75:1 on light, 4.64:1 on dark — AA, unlike the 3.10:1 it replaces.",
+      "light": {
+        "$value": "{color.ext.slate-mid}"
+      },
+      "dark": {
+        "$value": "{color.nord.9}"
+      }
+    },
+    "rule": {
+      "$description": "Hairlines. Carries the separation that shadows used to. Has a dark value, which the horizontal-rule colour it replaces did not.",
+      "light": {
+        "$value": "{color.nord.4}"
+      },
+      "dark": {
+        "$value": "{color.nord.2}"
+      }
+    },
+    "accent": {
+      "$description": "Links, including wiki-links and tags. 4.94:1 on light, 6.24:1 on dark — replaces nord8's 1.74:1 on light.",
+      "light": {
+        "$value": "{color.ext.frost-deep}"
+      },
+      "dark": {
+        "$value": "{color.nord.8}"
+      }
+    },
+    "accent-wash": {
+      "$description": "Selection ground: the active view in the sidebar, the active index group. Precomposed accent tints over surface (8% light, 14% dark) because light-dark() forbids runtime alpha mixing. Text on it wears the text role — accent itself falls under AA on the light wash.",
+      "light": {
+        "$value": "#dfe4ec"
+      },
+      "dark": {
+        "$value": "#3b4854"
+      }
+    },
+    "syntax-comment": {
+      "$description": "Code comments and quotes. Syntax roles are gated against surface-raised — the code ground — not the page. 5.47:1 on light, 4.71:1 on dark.",
+      "light": {
+        "$value": "{color.ext.slate-mid}"
+      },
+      "dark": {
+        "$value": "{color.ext.slate-soft}"
+      }
+    },
+    "syntax-keyword": {
+      "$description": "Keywords, literals, tag and selector names. 5.70:1 on light, 4.70:1 on dark.",
+      "light": {
+        "$value": "{color.ext.frost-deep}"
+      },
+      "dark": {
+        "$value": "{color.ext.frost-blue-soft}"
+      }
+    },
+    "syntax-entity": {
+      "$description": "Named things: titles, types, functions, attributes. 5.47:1 on light, 4.83:1 on dark.",
+      "light": {
+        "$value": "{color.ext.frost-teal-deep}"
+      },
+      "dark": {
+        "$value": "{color.nord.7}"
+      }
+    },
+    "syntax-string": {
+      "$description": "String and regexp literals. 5.47:1 on light, 4.94:1 on dark.",
+      "light": {
+        "$value": "{color.ext.aurora-green-deep}"
+      },
+      "dark": {
+        "$value": "{color.nord.14}"
+      }
+    },
+    "syntax-number": {
+      "$description": "Numeric literals. 5.42:1 on light, 4.71:1 on dark.",
+      "light": {
+        "$value": "{color.ext.aurora-purple-deep}"
+      },
+      "dark": {
+        "$value": "{color.ext.aurora-purple-soft}"
+      }
+    },
+    "syntax-added": {
+      "$description": "Added diff lines. Shares the string primitives — a role of its own so the diff pairing is legible next to syntax-deleted. 5.47:1 on light, 4.94:1 on dark.",
+      "light": {
+        "$value": "{color.ext.aurora-green-deep}"
+      },
+      "dark": {
+        "$value": "{color.nord.14}"
+      }
+    },
+    "syntax-deleted": {
+      "$description": "Removed diff lines. 5.43:1 on light, 4.73:1 on dark.",
+      "light": {
+        "$value": "{color.ext.aurora-red-deep}"
+      },
+      "dark": {
+        "$value": "{color.ext.aurora-red-soft}"
+      }
+    },
+    "$description": "Semantic layer. Components reference only these; never a primitive directly. Each colour role carries a light and a dark value, emitted as CSS light-dark()."
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "sans": {
+        "$value": [
+          "Rubik",
+          "Noto Sans JP",
+          "sans-serif"
+        ]
+      },
+      "mono": {
+        "$value": [
+          "ui-monospace",
+          "SFMono-Regular",
+          "Menlo",
+          "Consolas",
+          "monospace"
+        ],
+        "$description": "New. Typed primitives — [[reference]], #[[tag]], ctx_path — are syntax, and the product's whole claim is that they are typed. Typography should say so."
+      }
+    },
+    "weight": {
+      "$type": "fontWeight",
+      "regular": {
+        "$value": 400
+      },
+      "medium": {
+        "$value": 500
+      },
+      "bold": {
+        "$value": 700
+      }
+    },
+    "size": {
+      "$type": "dimension",
+      "xs": {
+        "$value": {
+          "value": 12,
+          "unit": "px"
+        }
+      },
+      "sm": {
+        "$value": {
+          "value": 14,
+          "unit": "px"
+        }
+      },
+      "base": {
+        "$value": {
+          "value": 16,
+          "unit": "px"
+        }
+      },
+      "lg": {
+        "$value": {
+          "value": 20,
+          "unit": "px"
+        }
+      },
+      "xl": {
+        "$value": {
+          "value": 26,
+          "unit": "px"
+        }
+      },
+      "2xl": {
+        "$value": {
+          "value": 34,
+          "unit": "px"
+        }
+      }
+    },
+    "line-height": {
+      "$type": "number",
+      "tight": {
+        "$value": 1.25
+      },
+      "body": {
+        "$value": 1.7
+      }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "$description": "4px base. Replaces the ad-hoc 32px used almost everywhere today.",
+    "1": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "2": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "3": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "4": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      }
+    },
+    "5": {
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      }
+    },
+    "6": {
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      }
+    },
+    "7": {
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      }
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "$description": "Reduced from 2/4/8 to 2/4. Nothing in a compiler's output is pillowy.",
+    "none": {
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      }
+    },
+    "sm": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      }
+    },
+    "md": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    }
+  },
+  "border": {
+    "$type": "dimension",
+    "hairline": {
+      "$value": {
+        "value": 1,
+        "unit": "px"
+      }
+    }
+  }
+}

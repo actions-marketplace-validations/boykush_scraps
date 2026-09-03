@@ -2,7 +2,7 @@ use crate::input::file::read_scraps;
 use crate::usecase::scrap::lookup_links::usecase::{LinkRefKind, LookupScrapLinksUsecase};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::ErrorCode;
-use rmcp::model::{CallToolResult, Content};
+use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::schemars::JsonSchema;
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer};
@@ -46,6 +46,7 @@ pub struct LinkRefJson {
 pub struct LookupScrapLinksResponse {
     pub results: Vec<LinkRefJson>,
     pub count: usize,
+    pub next: String,
 }
 
 pub async fn lookup_scrap_links(
@@ -95,12 +96,18 @@ pub async fn lookup_scrap_links(
         .collect();
 
     let count = refs.len();
+    let next = if count == 0 {
+        "No outbound links. Try lookup_scrap_backlinks {title, ctx} for inbound references."
+    } else {
+        "Read a linked scrap with get_scrap {title, ctx} — add heading to jump to the referenced section."
+    };
     let response = LookupScrapLinksResponse {
         results: refs,
         count,
+        next: next.to_string(),
     };
 
-    Ok(CallToolResult::success(vec![Content::text(
+    Ok(CallToolResult::success(vec![ContentBlock::text(
         serde_json::to_string(&response).map_err(|e| {
             ErrorData::new(
                 ErrorCode(-32005),

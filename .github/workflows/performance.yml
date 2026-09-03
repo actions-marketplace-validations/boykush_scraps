@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - 'scraps/**'
       - 'assets/**'
+      - '.github/workflows/claude-review-from-author.yml'
       - 'CONTRIBUTING.md'
       - 'LICENSE.md'
       - 'README.md'
@@ -13,6 +14,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   performance:
@@ -24,15 +29,17 @@ jobs:
 
     steps:
       - name: Checkout PR
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup mise
-        uses: jdx/mise-action@dba19683ed58901619b14f395a24841710cb4925 # v4.1.0
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           cache: false
           install_args: "rust"
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
 
       - name: Run performance test
         id: build
@@ -40,7 +47,7 @@ jobs:
       
       - name: Comment PR
         if: always()
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           BUILD_DURATION: ${{ steps.build.outputs.duration }}
           BUILD_STATUS: ${{ steps.build.outputs.status }}
@@ -69,3 +76,4 @@ jobs:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  MISE_AUTO_INSTALL: "false"

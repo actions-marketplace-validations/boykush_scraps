@@ -5,8 +5,24 @@ on:
       - main
     paths:
       - 'docs/**'
+      # The site is built by the binary from this checkout, so a change to the
+      # compiler or its templates changes the published docs too.
+      - 'src/**'
+      - 'modules/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'tokens/**'
+      - 'design/storybook/**'
+      - '.mise-tasks/design/**'
+      - '.mise-tasks/docs/**'
       - '.github/workflows/deploy-scraps-github-pages.yml'
   workflow_dispatch:
+
+env:
+  # Only rust is installed below; keep the build from pulling the rest of
+  # mise.toml (node, hk, pkl, cargo-llvm-cov, cargo-deny), which this job
+  # never runs.
+  MISE_AUTO_INSTALL: "false"
 
 permissions:
   contents: read
@@ -20,24 +36,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # For scraps git committed date
           persist-credentials: false
 
-      - name: Setup Scraps
-        uses: boykush/scraps@a8bf05b091898d347535c052707d7b77b2a74274 # v1.0.1
+      - name: Setup mise
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        with:
+          cache: false
+          install_args: "rust node"
 
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      # Built from source rather than from a release, so docs changes and
+      # compiler changes reach the published site in the same push instead of
+      # waiting on a release to cut a new binary.
       - name: Build docs
-        run: scraps build --directory docs
+        run: mise run docs:build
+
+      # The design system is its own Storybook, built separately and mounted
+      # beside the docs rather than authored as scraps in them, so it stays out
+      # of their index, search and lint.
+      - name: Build design system
+        run: mise run design:build
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site/design
+          cp -r docs/_site/. _site/
+          cp -r design/storybook/dist/. _site/design/
 
       - name: Configure Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: docs/_site
+          path: _site
 
   deploy:
     needs: build
@@ -51,4 +87,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

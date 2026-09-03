@@ -3,7 +3,7 @@ use crate::mcp::json::scrap::ScrapKeyJson;
 use crate::usecase::scrap::lookup_backlinks::usecase::LookupScrapBacklinksUsecase;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::ErrorCode;
-use rmcp::model::{CallToolResult, Content};
+use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::schemars::JsonSchema;
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer};
@@ -23,6 +23,7 @@ pub struct LookupScrapBacklinksRequest {
 pub struct LookupScrapBacklinksResponse {
     pub results: Vec<ScrapKeyJson>,
     pub count: usize,
+    pub next: String,
 }
 
 pub async fn lookup_scrap_backlinks(
@@ -70,12 +71,18 @@ pub async fn lookup_scrap_backlinks(
         .collect();
 
     let count = scrap_jsons.len();
+    let next = if count == 0 {
+        "No backlinks. Try lookup_scrap_links {title, ctx} for outbound references."
+    } else {
+        "Read a linking scrap with get_scrap {title, ctx}."
+    };
     let response = LookupScrapBacklinksResponse {
         results: scrap_jsons,
         count,
+        next: next.to_string(),
     };
 
-    Ok(CallToolResult::success(vec![Content::text(
+    Ok(CallToolResult::success(vec![ContentBlock::text(
         serde_json::to_string(&response).map_err(|e| {
             ErrorData::new(
                 ErrorCode(-32007),

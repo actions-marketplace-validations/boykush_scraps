@@ -8,20 +8,30 @@ use super::serde::color_scheme::ColorSchemeTera;
 
 static CSS_TERA: Lazy<Tera> = Lazy::new(|| {
     let mut tera = Tera::default();
-    tera.add_raw_templates(vec![(
-        "__builtins/main.css",
-        include_str!("builtins/main.css"),
-    )])
-    .unwrap();
+    crate::service::tera_filters::register(&mut tera);
+    tera.add_raw_templates(vec![
+        (
+            "__builtins/_tokens.css",
+            include_str!("builtins/_tokens.css"),
+        ),
+        ("__builtins/main.css", include_str!("builtins/main.css")),
+    ])
+    .expect("builtin templates are compiled into the binary");
     tera
 });
 
-pub fn base(template_dir: &str, color_scheme: &ColorScheme) -> ScrapsResult<(Tera, tera::Context)> {
-    let mut tera = Tera::new(template_dir).context(BuildError::RenderCss)?;
-    tera.extend(&CSS_TERA).unwrap();
+/// Loading the glob re-parses every template, so build this once and reuse it.
+pub fn tera(template_dir: &str) -> ScrapsResult<Tera> {
+    let mut tera = Tera::clone(&CSS_TERA);
+    tera.load_from_glob(template_dir)
+        .context(BuildError::RenderCss)?;
 
+    Ok(tera)
+}
+
+pub fn context(color_scheme: &ColorScheme) -> tera::Context {
     let mut context = tera::Context::new();
     context.insert("color_scheme", &ColorSchemeTera::new(color_scheme));
 
-    Ok((tera, context))
+    context
 }

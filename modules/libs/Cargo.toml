@@ -1,7 +1,7 @@
 [package]
 name = "scraps_libs"
 edition = "2021"
-version = "1.0.1"
+version = "2.0.0"
 authors.workspace = true
 license.workspace = true
 description.workspace = true
@@ -13,7 +13,7 @@ rust-version.workspace = true
 [dependencies]
 url.workspace = true
 itertools.workspace = true
-comrak = { version = "=0.52.0", default-features = false }
+comrak = { version = "=0.54.0", default-features = false }
 iso639_enum = "=0.6.0"
 fuzzy-matcher = { version = "=0.3.7", optional = true }
 

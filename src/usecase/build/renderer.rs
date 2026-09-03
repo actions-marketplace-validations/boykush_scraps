@@ -1,5 +1,8 @@
-use chrono_tz::Tz;
-use scraps_libs::model::{base_url::BaseUrl, content::Content, scrap::Scrap, tag::Tag};
+use std::collections::HashMap;
+
+use scraps_libs::model::{
+    base_url::BaseUrl, content::Content, key::ScrapKey, scrap::Scrap, tag::Tag,
+};
 
 use crate::error::ScrapsResult;
 use crate::usecase::build::model::{
@@ -8,6 +11,7 @@ use crate::usecase::build::model::{
     html::HtmlMetadata,
     list_view_configs::ListViewConfigs,
     scrap_detail::{ScrapDetail, ScrapDetails},
+    site_nav::SiteNav,
 };
 
 pub trait HtmlIndexRenderer {
@@ -18,18 +22,41 @@ pub trait HtmlIndexRenderer {
         list_view_configs: &ListViewConfigs,
         scrap_details: &ScrapDetails,
         backlinks_map: &BacklinksMap,
-        readme_content: &Option<Content>,
+        site_nav: &SiteNav,
     ) -> ScrapsResult<usize>;
+}
+
+pub trait HtmlAboutRenderer {
+    fn render_about(
+        &self,
+        base_url: &BaseUrl,
+        html_metadata: &HtmlMetadata,
+        readme_content: &Content,
+        backlinks_map: &BacklinksMap,
+        site_nav: &SiteNav,
+    ) -> ScrapsResult<()>;
 }
 
 pub trait HtmlScrapRenderer {
     fn render_scrap(
         &self,
         base_url: &BaseUrl,
-        timezone: Tz,
         html_metadata: &HtmlMetadata,
         scrap_detail: &ScrapDetail,
         backlinks_map: &BacklinksMap,
+        scraps_by_key: &HashMap<ScrapKey, Scrap>,
+        site_nav: &SiteNav,
+    ) -> ScrapsResult<()>;
+}
+
+pub trait HtmlScrapsIndexRenderer {
+    fn render_scraps_index(
+        &self,
+        base_url: &BaseUrl,
+        html_metadata: &HtmlMetadata,
+        scrap_details: &ScrapDetails,
+        backlinks_map: &BacklinksMap,
+        site_nav: &SiteNav,
     ) -> ScrapsResult<()>;
 }
 
@@ -40,6 +67,7 @@ pub trait HtmlTagsIndexRenderer {
         html_metadata: &HtmlMetadata,
         scraps: &[Scrap],
         backlinks_map: &BacklinksMap,
+        site_nav: &SiteNav,
     ) -> ScrapsResult<()>;
 }
 
@@ -50,6 +78,7 @@ pub trait HtmlTagRenderer {
         html_metadata: &HtmlMetadata,
         tag: &Tag,
         backlinks_map: &BacklinksMap,
+        site_nav: &SiteNav,
     ) -> ScrapsResult<()>;
 }
 
@@ -63,7 +92,9 @@ pub trait SearchIndexJsonRenderer {
 
 pub trait BuildRenderer:
     HtmlIndexRenderer
+    + HtmlAboutRenderer
     + HtmlScrapRenderer
+    + HtmlScrapsIndexRenderer
     + HtmlTagsIndexRenderer
     + HtmlTagRenderer
     + CssRenderer
@@ -74,7 +105,9 @@ pub trait BuildRenderer:
 
 impl<T> BuildRenderer for T where
     T: HtmlIndexRenderer
+        + HtmlAboutRenderer
         + HtmlScrapRenderer
+        + HtmlScrapsIndexRenderer
         + HtmlTagsIndexRenderer
         + HtmlTagRenderer
         + CssRenderer
@@ -103,9 +136,22 @@ pub mod tests {
             _list_view_configs: &ListViewConfigs,
             _scrap_details: &ScrapDetails,
             _backlinks_map: &BacklinksMap,
-            _readme_content: &Option<Content>,
+            _site_nav: &SiteNav,
         ) -> ScrapsResult<usize> {
             Ok(1)
+        }
+    }
+
+    impl HtmlAboutRenderer for BuildRendererTest {
+        fn render_about(
+            &self,
+            _base_url: &BaseUrl,
+            _html_metadata: &HtmlMetadata,
+            _readme_content: &Content,
+            _backlinks_map: &BacklinksMap,
+            _site_nav: &SiteNav,
+        ) -> ScrapsResult<()> {
+            Ok(())
         }
     }
 
@@ -113,10 +159,24 @@ pub mod tests {
         fn render_scrap(
             &self,
             _base_url: &BaseUrl,
-            _timezone: Tz,
             _html_metadata: &HtmlMetadata,
             _scrap_detail: &ScrapDetail,
             _backlinks_map: &BacklinksMap,
+            _scraps_by_key: &HashMap<ScrapKey, Scrap>,
+            _site_nav: &SiteNav,
+        ) -> ScrapsResult<()> {
+            Ok(())
+        }
+    }
+
+    impl HtmlScrapsIndexRenderer for BuildRendererTest {
+        fn render_scraps_index(
+            &self,
+            _base_url: &BaseUrl,
+            _html_metadata: &HtmlMetadata,
+            _scrap_details: &ScrapDetails,
+            _backlinks_map: &BacklinksMap,
+            _site_nav: &SiteNav,
         ) -> ScrapsResult<()> {
             Ok(())
         }
@@ -129,6 +189,7 @@ pub mod tests {
             _html_metadata: &HtmlMetadata,
             _scraps: &[Scrap],
             _backlinks_map: &BacklinksMap,
+            _site_nav: &SiteNav,
         ) -> ScrapsResult<()> {
             Ok(())
         }
@@ -141,6 +202,7 @@ pub mod tests {
             _html_metadata: &HtmlMetadata,
             _tag: &Tag,
             _backlinks_map: &BacklinksMap,
+            _site_nav: &SiteNav,
         ) -> ScrapsResult<()> {
             Ok(())
         }

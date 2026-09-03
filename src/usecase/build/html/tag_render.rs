@@ -1,35 +1,34 @@
-use std::fs;
-use std::path::Path;
-use std::{fs::File, path::PathBuf};
+use std::path::{Path, PathBuf};
 
-use crate::error::BuildError;
-use crate::error::{anyhow::Context, ScrapsResult};
+use crate::error::ScrapsResult;
+use crate::service::tera_render::{render_to_file, user_template_glob};
 use crate::usecase::build::model::backlinks_map::BacklinksMap;
 use crate::usecase::build::model::html::HtmlMetadata;
+use crate::usecase::build::model::site_nav::SiteNav;
 use scraps_libs::model::base_url::BaseUrl;
 use scraps_libs::model::tag::Tag;
 use scraps_libs::slugify;
+use tera::Tera;
 
-use crate::usecase::build::html::tera::tag_tera;
+use crate::usecase::build::html::templates;
 
 use super::serde::link_scraps::LinkScrapsTera;
 use super::serde::tag::TagTera;
 
 pub struct TagRender {
-    static_dir_path: PathBuf,
+    tera: Tera,
     output_tags_dir_path: PathBuf,
 }
 
 impl TagRender {
     pub fn new(static_dir_path: &Path, output_dir_path: &Path) -> ScrapsResult<TagRender> {
-        // Tag pages live in their own `tags/` directory, separate from
-        // `scraps/`, to keep the two namespaces isolated (v1 design).
-        let output_tags_dir_path = &output_dir_path.join("tags");
-        fs::create_dir_all(output_tags_dir_path).context(BuildError::CreateDir)?;
+        let tera = templates::tag(&user_template_glob(static_dir_path, "*.html"))?;
 
         Ok(TagRender {
-            static_dir_path: static_dir_path.to_owned(),
-            output_tags_dir_path: output_tags_dir_path.to_owned(),
+            tera,
+            // Tag pages live in their own `tags/` directory, separate from
+            // `scraps/`, to keep the two namespaces isolated (v1 design).
+            output_tags_dir_path: output_dir_path.join("tags"),
         })
     }
 
@@ -39,34 +38,23 @@ impl TagRender {
         metadata: &HtmlMetadata,
         tag: &Tag,
         backlinks_map: &BacklinksMap,
+        site_nav: &SiteNav,
     ) -> ScrapsResult<()> {
-        let (tera, mut context) = tag_tera::base(
-            base_url,
-            metadata,
-            self.static_dir_path.join("*.html").to_str().unwrap(),
-        )?;
+        let mut context = templates::context(base_url, metadata);
+        templates::insert_site_nav(&mut context, "", site_nav, backlinks_map);
 
         // insert to context for linked list
         context.insert("tag", &TagTera::new(tag, backlinks_map));
 
         let linked_scraps = backlinks_map.get_tag(tag);
-        context.insert(
-            "linked_scraps",
-            &LinkScrapsTera::new(&linked_scraps, base_url),
-        );
+        context.insert("linked_scraps", &LinkScrapsTera::new(&linked_scraps));
 
         // Build the slug-based path: `tags/<slug-segment>/<...>.html`. Each
         // segment of a hierarchical tag becomes a directory.
-        let slug_path = tag_slug_path(tag);
         let file_path = self
             .output_tags_dir_path
-            .join(format!("{}.html", slug_path));
-        if let Some(parent) = file_path.parent() {
-            fs::create_dir_all(parent).context(BuildError::CreateDir)?;
-        }
-        let wtr = File::create(&file_path).context(BuildError::WriteFailure(file_path.clone()))?;
-        tera.render_to("__builtins/tag.html", &context, wtr)
-            .context(BuildError::WriteFailure(file_path.clone()))
+            .join(format!("{}.html", tag_slug_path(tag)));
+        render_to_file(&self.tera, "__builtins/tag.html", &context, &file_path)
     }
 }
 
@@ -84,6 +72,8 @@ mod tests {
     use scraps_libs::lang::LangCode;
     use scraps_libs::model::base_url::BaseUrl;
     use scraps_libs::model::scrap::Scrap;
+    use scraps_libs::model::tags::Tags;
+    use std::fs;
     use url::Url;
 
     use super::*;
@@ -109,6 +99,13 @@ mod tests {
         let scrap2 = &Scrap::new("scrap2", &None, "#[[tag 1]] #[[tag2]]");
         let scraps = vec![scrap1.to_owned(), scrap2.to_owned()];
         let backlinks_map = BacklinksMap::new(&scraps);
+        let site_nav = SiteNav::new(
+            scraps.len(),
+            Tags::new(&scraps),
+            true,
+            chrono_tz::UTC,
+            false,
+        );
         // tag
         let tag1: Tag = "tag 1".into();
 
@@ -119,7 +116,7 @@ mod tests {
         let render = TagRender::new(&static_dir_path, &output_dir_path).unwrap();
 
         render
-            .run(&base_url, &metadata, &tag1, &backlinks_map)
+            .run(&base_url, &metadata, &tag1, &backlinks_map, &site_nav)
             .unwrap();
 
         let result2 = fs::read_to_string(tag1_html_path).unwrap();
@@ -144,6 +141,13 @@ mod tests {
         let scrap = Scrap::new("paper", &None, "#[[ai/ml]]");
         let scraps = vec![scrap];
         let backlinks_map = BacklinksMap::new(&scraps);
+        let site_nav = SiteNav::new(
+            scraps.len(),
+            Tags::new(&scraps),
+            true,
+            chrono_tz::UTC,
+            false,
+        );
 
         let tag: Tag = "ai/ml".into();
         // Expected path: public/tags/ai/ml.html
@@ -151,7 +155,7 @@ mod tests {
 
         let render = TagRender::new(&static_dir_path, &output_dir_path).unwrap();
         render
-            .run(&base_url, &metadata, &tag, &backlinks_map)
+            .run(&base_url, &metadata, &tag, &backlinks_map, &site_nav)
             .unwrap();
 
         let body = fs::read_to_string(html_path).unwrap();

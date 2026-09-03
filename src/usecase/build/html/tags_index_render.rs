@@ -1,32 +1,31 @@
-use std::fs;
-use std::path::Path;
-use std::{fs::File, path::PathBuf};
+use std::path::{Path, PathBuf};
 
-use crate::error::BuildError;
-use crate::error::{anyhow::Context, ScrapsResult};
+use crate::error::ScrapsResult;
+use crate::service::tera_render::{render_to_file, resolve_template, user_template_glob};
 use crate::usecase::build::model::backlinks_map::BacklinksMap;
 use crate::usecase::build::model::html::HtmlMetadata;
+use crate::usecase::build::model::site_nav::SiteNav;
 use scraps_libs::model::base_url::BaseUrl;
 use scraps_libs::model::scrap::Scrap;
 use scraps_libs::model::tags::Tags;
+use tera::Tera;
 
-use crate::usecase::build::html::tera::tags_index_tera;
+use crate::usecase::build::html::templates;
 
 use super::serde::tags::TagsTera;
 
 pub struct TagsIndexRender {
-    static_dir_path: PathBuf,
+    tera: Tera,
     output_tags_dir_path: PathBuf,
 }
 
 impl TagsIndexRender {
     pub fn new(static_dir_path: &Path, output_dir_path: &Path) -> ScrapsResult<TagsIndexRender> {
-        let output_tags_dir_path = &output_dir_path.join("tags");
-        fs::create_dir_all(output_tags_dir_path).context(BuildError::CreateDir)?;
+        let tera = templates::tags_index(&user_template_glob(static_dir_path, "*.html"))?;
 
         Ok(TagsIndexRender {
-            static_dir_path: static_dir_path.to_owned(),
-            output_tags_dir_path: output_tags_dir_path.to_owned(),
+            tera,
+            output_tags_dir_path: output_dir_path.join("tags"),
         })
     }
 
@@ -36,33 +35,16 @@ impl TagsIndexRender {
         metadata: &HtmlMetadata,
         scraps: &[Scrap],
         backlinks_map: &BacklinksMap,
+        site_nav: &SiteNav,
     ) -> ScrapsResult<()> {
-        let stags = &TagsTera::new(&Tags::new(scraps), backlinks_map);
+        let mut context = templates::context(base_url, metadata);
+        templates::insert_site_nav(&mut context, "", site_nav, backlinks_map);
+        context.insert("tags", &TagsTera::new(&Tags::new(scraps), backlinks_map));
 
-        Self::render_html(self, base_url, metadata, stags)
-    }
-
-    fn render_html(
-        &self,
-        base_url: &BaseUrl,
-        metadata: &HtmlMetadata,
-        tags: &TagsTera,
-    ) -> ScrapsResult<()> {
-        let (tera, mut context) = tags_index_tera::base(
-            base_url,
-            metadata,
-            self.static_dir_path.join("*.html").to_str().unwrap(),
-        )?;
-        let template_name = if tera.get_template_names().any(|t| t == "tags_index.html") {
-            "tags_index.html"
-        } else {
-            "__builtins/tags_index.html"
-        };
-        context.insert("tags", tags);
-        let file_path = &self.output_tags_dir_path.join("index.html");
-        let wtr = File::create(file_path).context(BuildError::WriteFailure(file_path.clone()))?;
-        tera.render_to(template_name, &context, wtr)
-            .context(BuildError::WriteFailure(file_path.clone()))
+        let template_name =
+            resolve_template(&self.tera, "tags_index.html", "__builtins/tags_index.html");
+        let file_path = self.output_tags_dir_path.join("index.html");
+        render_to_file(&self.tera, template_name, &context, &file_path)
     }
 }
 
@@ -100,10 +82,17 @@ mod tests {
         let scraps = vec![scrap1.to_owned(), scrap2.to_owned()];
 
         let backlinks_map = BacklinksMap::new(&scraps);
+        let site_nav = SiteNav::new(
+            scraps.len(),
+            Tags::new(&scraps),
+            true,
+            chrono_tz::UTC,
+            false,
+        );
 
         let render = TagsIndexRender::new(&project.static_dir, &project.output_dir).unwrap();
         render
-            .run(&base_url, &metadata, &scraps, &backlinks_map)
+            .run(&base_url, &metadata, &scraps, &backlinks_map, &site_nav)
             .unwrap();
 
         let result1 = fs::read_to_string(project.output_path("tags/index.html")).unwrap();

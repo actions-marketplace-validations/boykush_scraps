@@ -1,35 +1,36 @@
 use std::fs;
-use std::path::Path;
-use std::{fs::File, path::PathBuf};
+use std::path::{Path, PathBuf};
 
 use crate::error::BuildError;
 use crate::error::{anyhow::Context, ScrapsResult};
+use crate::service::tera_render::{render_to_file, resolve_template, user_template_glob};
 use crate::usecase::build::model::backlinks_map::BacklinksMap;
 use crate::usecase::build::model::html::HtmlMetadata;
 use crate::usecase::build::model::list_view_configs::ListViewConfigs;
 use crate::usecase::build::model::scrap_detail::ScrapDetails;
-use scraps_libs::model::{base_url::BaseUrl, content::Content, tags::Tags};
+use crate::usecase::build::model::site_nav::SiteNav;
+use crate::usecase::build::model::sort::SortKey;
+use scraps_libs::model::base_url::BaseUrl;
+use tera::Tera;
 use tracing::{span, Level};
 
-use crate::usecase::build::html::tera::index_tera;
+use crate::usecase::build::html::templates;
 
 use super::page_pointer::PagePointer;
-use super::serde::content::ContentTera;
 use super::serde::index_scraps::IndexScrapsTera;
-use super::serde::sort::SortKeyTera;
-use super::serde::tags::TagsTera;
 
 pub struct IndexRender {
-    static_dir_path: PathBuf,
+    tera: Tera,
     output_dir_path: PathBuf,
 }
 
 impl IndexRender {
     pub fn new(static_dir_path: &Path, output_dir_path: &Path) -> ScrapsResult<IndexRender> {
         fs::create_dir_all(output_dir_path).context(BuildError::CreateDir)?;
+        let tera = templates::index(&user_template_glob(static_dir_path, "*.html"))?;
 
         Ok(IndexRender {
-            static_dir_path: static_dir_path.to_path_buf(),
+            tera,
             output_dir_path: output_dir_path.to_path_buf(),
         })
     }
@@ -41,64 +42,84 @@ impl IndexRender {
         list_view_configs: &ListViewConfigs,
         scrap_details: &ScrapDetails,
         backlinks_map: &BacklinksMap,
-        readme_content: &Option<Content>,
+        site_nav: &SiteNav,
     ) -> ScrapsResult<usize> {
         let scraps = &scrap_details.to_scraps();
-        let sorted_scraps = IndexScrapsTera::new_with_sort(
-            scrap_details,
-            &backlinks_map,
-            &list_view_configs.sort_key,
-        );
-        let stags = &TagsTera::new(&Tags::new(scraps), &backlinks_map);
-        // setup tera
-        let (tera, base_context) = {
-            let (tera, mut context) = index_tera::base(
-                base_url,
-                metadata,
-                self.static_dir_path.join("*.html").to_str().unwrap(),
-            )?;
-            context.insert(
-                "sort_key",
-                &SortKeyTera::from(list_view_configs.sort_key.clone()),
+        let paging_size = list_view_configs.paging.size_with(scraps);
+        let shared_context = templates::context(base_url, metadata);
+
+        // Every sort view is always generated; a sort key is a URL, not a
+        // config. The home is the updated view.
+        let updated_pages = {
+            let _span = span!(Level::INFO, "generate_updated_view").entered();
+            let sorted = IndexScrapsTera::new_with_sort(
+                scrap_details,
+                backlinks_map,
+                &SortKey::CommittedDate,
             );
-            context.insert("build_search_index", &list_view_configs.build_search_index);
-            (tera, context)
+            self.render_view(
+                &Self::view_context(&shared_context, "updated", site_nav, backlinks_map),
+                &sorted,
+                paging_size,
+                &self.output_dir_path,
+            )?
         };
 
-        // chunks by config
-        let chunks = sorted_scraps.chunks(list_view_configs.paging.size_with(scraps));
+        let backlinks_pages = {
+            let _span = span!(Level::INFO, "generate_backlinks_view").entered();
+            let sorted =
+                IndexScrapsTera::new_with_sort(scrap_details, backlinks_map, &SortKey::LinkedCount);
+            self.render_view(
+                &Self::view_context(&shared_context, "backlinks", site_nav, backlinks_map),
+                &sorted,
+                paging_size,
+                &self.output_dir_path.join("backlinks"),
+            )?
+        };
+
+        Ok(updated_pages + backlinks_pages)
+    }
+
+    fn view_context(
+        shared_context: &tera::Context,
+        view: &str,
+        site_nav: &SiteNav,
+        backlinks_map: &BacklinksMap,
+    ) -> tera::Context {
+        let mut context = shared_context.clone();
+        templates::insert_site_nav(&mut context, view, site_nav, backlinks_map);
+        context
+    }
+
+    fn render_view(
+        &self,
+        view_context: &tera::Context,
+        sorted_scraps: &IndexScrapsTera,
+        paging_size: usize,
+        output_dir: &Path,
+    ) -> ScrapsResult<usize> {
+        let chunks = sorted_scraps.chunks(paging_size);
         let total_pages = chunks.len();
 
-        // generate index
-        let index_scraps = chunks.first();
-        if let Some(first_scraps) = index_scraps {
-            let _span_generate_index = span!(Level::INFO, "generate_index").entered();
-            let (context, page_pointer) = Self::prepare_index_context(
-                &base_context,
-                first_scraps,
-                stags,
-                total_pages,
-                readme_content,
-            );
-            self.render_html(&tera, &context, &page_pointer)?;
+        if let Some(first_scraps) = chunks.first() {
+            let (context, page_pointer) =
+                Self::prepare_index_context(view_context, first_scraps, total_pages);
+            self.render_html(&context, &page_pointer, output_dir)?;
         }
 
-        // generate paginated
         chunks
             .iter()
             .skip(1)
             .enumerate()
             .try_for_each(|(idx, page_scraps)| {
-                let _span_generate_paginated = span!(Level::INFO, "generate_paginated").entered();
                 let page_num = idx + 2;
                 let (context, page_pointer) = Self::prepare_paginated_context(
-                    &base_context,
+                    view_context,
                     page_scraps,
-                    stags,
                     page_num,
                     total_pages,
                 );
-                self.render_html(&tera, &context, &page_pointer)?;
+                self.render_html(&context, &page_pointer, output_dir)?;
                 ScrapsResult::Ok(())
             })?;
 
@@ -108,32 +129,24 @@ impl IndexRender {
     fn prepare_index_context(
         base_context: &tera::Context,
         scraps: &IndexScrapsTera,
-        stags: &TagsTera,
         total_pages: usize,
-        readme_content: &Option<Content>,
     ) -> (tera::Context, PagePointer) {
         let pointer = PagePointer::new_index(total_pages);
         let mut context = base_context.clone();
         context.insert("scraps", &scraps);
-        context.insert("tags", stags);
         context.insert("next", &pointer.next);
-        if let Some(readme) = readme_content {
-            context.insert("readme_content", &ContentTera::from(readme.clone()));
-        }
         (context, pointer)
     }
 
     fn prepare_paginated_context(
         base_context: &tera::Context,
         scraps: &IndexScrapsTera,
-        stags: &TagsTera,
         page_num: usize,
         total_pages: usize,
     ) -> (tera::Context, PagePointer) {
         let pointer = PagePointer::new_paginated(page_num, total_pages);
         let mut context = base_context.clone();
         context.insert("scraps", &scraps);
-        context.insert("tags", stags);
         context.insert("prev", &pointer.prev);
         context.insert("next", &pointer.next);
         (context, pointer)
@@ -141,20 +154,13 @@ impl IndexRender {
 
     fn render_html(
         &self,
-        tera: &tera::Tera,
         context: &tera::Context,
         pointer: &PagePointer,
+        output_dir: &Path,
     ) -> ScrapsResult<()> {
-        let template_name = if tera.get_template_names().any(|t| t == "index.html") {
-            "index.html"
-        } else {
-            "__builtins/index.html"
-        };
-        let file_path = &self.output_dir_path.join(pointer.current_file_name());
-        let wtr = File::create(file_path).context(BuildError::WriteFailure(file_path.clone()))?;
-        tera.render_to(template_name, context, wtr)
-            .context(BuildError::WriteFailure(file_path.clone()))?;
-        Ok(())
+        let template_name = resolve_template(&self.tera, "index.html", "__builtins/index.html");
+        let file_path = output_dir.join(pointer.current_file_name());
+        render_to_file(&self.tera, template_name, context, &file_path)
     }
 }
 
@@ -169,9 +175,9 @@ mod tests {
     use crate::usecase::build::model::backlinks_map::BacklinksMap;
     use crate::usecase::build::model::paging::Paging;
     use crate::usecase::build::model::scrap_detail::ScrapDetail;
-    use crate::usecase::build::model::sort::SortKey;
     use scraps_libs::lang::LangCode;
     use scraps_libs::model::scrap::Scrap;
+    use scraps_libs::model::tags::Tags;
 
     #[rstest]
     fn it_run(#[from(temp_scrap_project)] project: TempScrapProject) {
@@ -188,8 +194,7 @@ mod tests {
             &Some("Scrap Wiki".to_string()),
             &Some(Url::parse("https://github.io/image.png").unwrap()),
         );
-        let list_view_configs =
-            ListViewConfigs::new(&true, &SortKey::CommittedDate, &Paging::By(2));
+        let list_view_configs = ListViewConfigs::new(&true, &Paging::By(2));
 
         // scraps
         let scrap1 = Scrap::new("scrap1", &None, "# header1");
@@ -205,6 +210,13 @@ mod tests {
 
         let scraps = scrap_details.to_scraps();
         let backlinks_map = BacklinksMap::new(&scraps);
+        let site_nav = SiteNav::new(
+            scraps.len(),
+            Tags::new(&scraps),
+            true,
+            chrono_tz::UTC,
+            false,
+        );
 
         let render = IndexRender::new(&project.static_dir, &project.output_dir).unwrap();
         render
@@ -214,7 +226,7 @@ mod tests {
                 &list_view_configs,
                 &scrap_details,
                 &backlinks_map,
-                &None,
+                &site_nav,
             )
             .unwrap();
 
@@ -222,6 +234,16 @@ mod tests {
         assert_eq!(
             result,
             "true<a href=\"./scrap1.html\">scrap1</a><a href=\"./scrap2.html\">scrap2</a>"
+        );
+
+        // The backlinks view is always generated alongside the home. Both
+        // scraps have zero backlinks, so the stable sort reversed flips the
+        // input order.
+        let backlinks_result =
+            fs::read_to_string(project.output_path("backlinks/index.html")).unwrap();
+        assert_eq!(
+            backlinks_result,
+            "true<a href=\"./scrap2.html\">scrap2</a><a href=\"./scrap1.html\">scrap1</a>"
         );
     }
 
@@ -240,8 +262,7 @@ mod tests {
             &Some("Scrap Wiki".to_string()),
             &Some(Url::parse("https://github.io/image.png").unwrap()),
         );
-        let list_view_configs =
-            ListViewConfigs::new(&true, &SortKey::CommittedDate, &Paging::By(2));
+        let list_view_configs = ListViewConfigs::new(&true, &Paging::By(2));
 
         // scraps
         let scrap1 = Scrap::new("scrap1", &None, "# header1");
@@ -271,9 +292,15 @@ mod tests {
 
         let scraps = scrap_details.to_scraps();
         let backlinks_map = BacklinksMap::new(&scraps);
+        let site_nav = SiteNav::new(
+            scraps.len(),
+            Tags::new(&scraps),
+            true,
+            chrono_tz::UTC,
+            false,
+        );
 
         let render = IndexRender::new(&project.static_dir, &project.output_dir).unwrap();
-        let readme_content: Option<Content> = None;
         render
             .run(
                 base_url,
@@ -281,7 +308,7 @@ mod tests {
                 &list_view_configs,
                 &scrap_details,
                 &backlinks_map,
-                &readme_content,
+                &site_nav,
             )
             .unwrap();
 
@@ -320,8 +347,7 @@ mod tests {
             &Some("Scrap Wiki".to_string()),
             &Some(Url::parse("https://github.io/image.png").unwrap()),
         );
-        let list_view_configs =
-            ListViewConfigs::new(&true, &SortKey::CommittedDate, &Paging::By(10));
+        let list_view_configs = ListViewConfigs::new(&true, &Paging::By(10));
 
         let scrap1 = Scrap::new("scrap1", &None, "# header1");
         let scrap_texts = [&scrap1]
@@ -330,7 +356,15 @@ mod tests {
             .collect();
         let sc1 = ScrapDetail::new(&scrap1, &Some(0), base_url, &scrap_texts);
         let scrap_details = ScrapDetails::new(&vec![sc1]);
-        let backlinks_map = BacklinksMap::new(&scrap_details.to_scraps());
+        let scraps = scrap_details.to_scraps();
+        let backlinks_map = BacklinksMap::new(&scraps);
+        let site_nav = SiteNav::new(
+            scraps.len(),
+            Tags::new(&scraps),
+            true,
+            chrono_tz::UTC,
+            false,
+        );
 
         let render = IndexRender::new(&project.static_dir, &project.output_dir).unwrap();
         render
@@ -340,7 +374,7 @@ mod tests {
                 &list_view_configs,
                 &scrap_details,
                 &backlinks_map,
-                &None,
+                &site_nav,
             )
             .unwrap();
 

@@ -14,12 +14,8 @@ use clap::Parser;
 use error::McpError;
 
 fn main() -> error::ScrapsResult<()> {
-    let cli::Cli {
-        directory,
-        path,
-        command,
-    } = cli::Cli::parse();
-    let directory = cli::Cli::resolve_directory(directory.as_deref(), path.as_deref());
+    let cli::Cli { directory, command } = cli::Cli::parse();
+    let directory = directory.as_deref();
 
     match command {
         cli::SubCommands::Init => cli::cmd::init::run(directory),
@@ -81,10 +77,14 @@ fn main() -> error::ScrapsResult<()> {
             cli::cmd::todo::run(status.into(), json, directory, &mut std::io::stdout())
         }
         cli::SubCommands::Mcp { mcp_command } => match mcp_command {
-            cli::McpSubCommands::Serve => {
+            cli::McpSubCommands::Serve { http, allowed_host } => {
                 let runtime = tokio::runtime::Runtime::new()
                     .map_err(|e| McpError::RuntimeCreation(e.to_string()))?;
-                runtime.block_on(cli::cmd::mcp::serve::run(directory))
+                runtime.block_on(cli::cmd::mcp::serve::run(
+                    directory,
+                    http.as_deref(),
+                    allowed_host,
+                ))
             }
         },
     }

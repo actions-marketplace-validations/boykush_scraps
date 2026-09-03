@@ -31,15 +31,15 @@ optional heading targets; `backlinks` stays a scrap-level inbound lookup.
 The full command map is in [[Reference/CLI Overview]]. Each command's `--help`
 documents flags and JSON shape.
 
-### Bundled AI skills and agents
+### Bundled LLM Wiki skills and agents
 
-For Claude Code and Codex users, the official **scraps plugin** packages
+For Claude Code and Codex users, the official **llm-wiki plugin** packages
 [Karpathy](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)-style
 *Ingest / Query / Lint* workflows around the CLI. The Claude Code agents add
 purpose-driven lint handling and a default Scraps LLM Wiki schema grounded in
 the official docs:
 
-<https://github.com/boykush/scraps/tree/main/plugins/scraps>
+<https://github.com/boykush/scraps/tree/main/plugins/llm-wiki>
 
 | Skill / Agent | Role |
 |---|---|
@@ -54,20 +54,57 @@ have everything in one place.
 ## MCP (for MCP-compatible clients)
 
 Scraps ships an MCP server for clients that prefer the Model Context
-Protocol. The server is bundled as a plugin so installation and tool
-specifications stay together:
+Protocol. It serves over stdio by default, or over Streamable HTTP with
+`--http` so a single process can back every repository on your machine:
+
+```bash
+❯ scraps -C ~/path/to/your/wiki mcp serve --http
+```
+
+This listens on `127.0.0.1:1113` and serves MCP at
+`http://127.0.0.1:1113/mcp`. Every repository points its client at that one
+URL, so the wiki path is configured once — on the server — instead of in
+each repository. One process serves one wiki; run a second process on
+another port to serve another.
+
+Only loopback `Host` headers are accepted by default, which is what stops
+DNS rebinding attacks against a server running on your machine. Reaching
+it through a reverse proxy or tunnel under a real hostname means naming
+that hostname:
+
+```bash
+❯ scraps -C ~/path/to/your/wiki mcp serve --http 0.0.0.0:1113 \
+    --allowed-host mcp.example.com
+```
+
+`--allowed-host` is repeatable, and it adds to the loopback default rather
+than replacing it, so a port-forward or a local `curl` still reaches the
+same process. Scraps itself has no authentication: whatever can reach the
+endpoint can read the wiki, so the access control belongs in the proxy.
+
+The server is bundled as a plugin so installation and tool specifications
+stay together:
 
 <https://github.com/boykush/scraps/tree/main/plugins/mcp-server>
 
-To wire the MCP server into Claude Code manually without the plugin:
+To register the running server with Claude Code manually, without the
+plugin:
 
 ```bash
-claude mcp add scraps -- scraps -C ~/path/to/your/wiki mcp serve
+❯ claude mcp add --transport http scraps http://127.0.0.1:1113/mcp
+```
+
+For a single repository, stdio needs nothing running — the client spawns
+Scraps itself:
+
+```bash
+❯ claude mcp add scraps -- scraps -C ~/path/to/your/wiki mcp serve
 ```
 
 Replace `~/path/to/your/wiki` with the directory containing `.scraps.toml`.
 
 For most read-shaped agent workflows, the CLI + JSON path above is simpler:
-no long-running process, no MCP client implementation required, works with
+nothing to keep running, no MCP client implementation required, works with
 any shell-capable agent. MCP is the right choice when your agent already
-expects MCP tools as its integration surface.
+expects MCP tools as its integration surface, and `--http` is the right
+transport when several repositories share one wiki.

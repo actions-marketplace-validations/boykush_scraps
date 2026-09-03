@@ -5,7 +5,19 @@ _site
 .claude/worktrees/
 .claude/scheduled_tasks.lock
 
+# Design tokens
+/tokens/node_modules
+/tokens/dist
+
+# Design system site
+/design/storybook/node_modules
+/design/storybook/dist
+/design/storybook/static
+
 # Playwright
 /tests/e2e/node_modules
 /tests/e2e/playwright-report
 /tests/e2e/test-results
+
+# livt discovery workspace build output
+livt/dist
