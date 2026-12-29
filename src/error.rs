@@ -25,6 +25,13 @@ pub enum ScrapsError {
 
     #[error("Failed to read scraps")]
     ReadScraps,
+
+    #[error(
+        "{} and {} are the same scrap: their names differ only in Unicode normalization form. Keep one of them.",
+        .0.display(),
+        .1.display()
+    )]
+    SameKey(PathBuf, PathBuf),
 }
 
 #[derive(Error, PartialEq, Debug)]
@@ -35,9 +42,6 @@ pub enum InitError {
 
 #[derive(Error, PartialEq, Debug)]
 pub enum BuildError {
-    #[error("Failed to read README file")]
-    ReadREADMEFile,
-
     #[error("Failed to get commited timestamp")]
     GitCommitedTs,
 
@@ -46,6 +50,9 @@ pub enum BuildError {
 
     #[error("Failed to write file: {0}")]
     WriteFailure(PathBuf),
+
+    #[error("Failed to render: {0}")]
+    RenderFailure(PathBuf),
 
     #[error("Failed to render html")]
     RenderHtml,
@@ -68,15 +75,19 @@ pub enum CliError {
     #[error("Not display data on cli")]
     Display,
 
-    #[error("Failed to load .scraps.toml. See: https://boykush.github.io/scraps/scraps/configuration.reference.html")]
+    #[error(
+        "Failed to load .scraps.toml. See: https://boykush.github.io/scraps/scraps/Reference/Configuration.html"
+    )]
     ConfigLoad,
 
     #[error(
-        "Invalid .scraps.toml format. See: https://boykush.github.io/scraps/scraps/configuration.reference.html"
+        "Invalid .scraps.toml format. See: https://boykush.github.io/scraps/scraps/Reference/Configuration.html"
     )]
     InvalidConfigFormat,
 
-    #[error("Missing [ssg] section in .scraps.toml. This section is required for build and serve commands. See: https://boykush.github.io/scraps/scraps/configuration.reference.html")]
+    #[error(
+        "Missing [ssg] section in .scraps.toml. This section is required for build and serve commands. See: https://boykush.github.io/scraps/scraps/Reference/Configuration.html"
+    )]
     MissingSsgSection,
 }
 
@@ -93,4 +104,7 @@ pub enum McpError {
 
     #[error("Failed to bind MCP server to {0}")]
     Bind(String),
+
+    #[error("Failed to install the shutdown signal handler for MCP server: {0}")]
+    SignalSetup(String),
 }

@@ -12,7 +12,7 @@ This plugin points MCP-compatible clients at a locally running `scraps mcp serve
         └── repo C  (mcp-server plugin)
 ```
 
-One server backs every repo: no per-repo wiki path, no MCP subprocess per client. The wiki is read per request, so edits are served live.
+One server backs every repo: no per-repo wiki path, no MCP subprocess per client. The wiki is read per request through the on-disk IR, so edits are served live and unchanged scraps are not re-parsed.
 
 ## Install
 
@@ -57,11 +57,75 @@ One process serves one wiki. The server binds loopback with no authentication; i
 
 ## MCP tools
 
-All operations run against the current state of the Scraps wiki. Search uses fuzzy matching.
+All operations run against the current state of the Scraps wiki. Search matches keywords as written, ignoring case.
+
+### Naming a scrap
+
+Every result names a scrap with three fields:
+
+```json
+{ "key": "tables/orders", "title": "Customer Orders", "ctx": "tables" }
+```
+
+`key` is the scrap's path under the wiki root without `.md`, the same string
+a wiki-link holds: pass it back to reach that scrap. `title` is what readers
+see (the frontmatter `title`, or the file name without `.md`), and `ctx` is
+the folder part of the key.
+
+The tools that take a scrap (`get_scrap`, `lookup_scrap_links`,
+`lookup_scrap_backlinks`, `lookup_scrap_neighborhood`) take `key`. The older
+pair is still accepted in its place: `title`, read as the file name without
+`.md` (never the frontmatter title), with an optional `ctx`. Exactly one of
+`key` and `title` is required.
+
+### `orient`
+
+Where to start on an unfamiliar wiki: its scale, its folder contexts, the head
+of its topic map, and the kinds of scraps it holds in one call. Takes no
+parameters.
+
+Returns:
+
+```json
+{
+  "scrap_count": 128,
+  "tag_count": 24,
+  "type_count": 2,
+  "contexts": ["Book", "Kubernetes"],
+  "top_tags": [
+    { "title": "rust", "backlinks_count": 31 },
+    { "title": "go", "backlinks_count": 12 }
+  ],
+  "top_types": [
+    { "type": "Book", "scraps_count": 40 },
+    { "type": "Blog", "scraps_count": 9 }
+  ],
+  "next": "Search content with search_scraps, expand a top tag with lookup_tag_backlinks {tag}, or expand a top type with lookup_type_scraps {type}; the full lists are list_tags and list_types."
+}
+```
+
+`contexts` lists every folder context in the wiki, sorted by name. `top_tags`
+is capped at 10, ranked by backlink count and tie-broken by title — the whole
+list is `list_tags`' job. `top_types` is capped at 10 the same way, in
+`list_types`' order (most scraps first, then by name), and the whole list is
+`list_types`' job. On a wiki where no scrap declares a type, `type_count` is 0,
+`top_types` is empty, and `next` names only the search and tag tools. Bodies
+stay out: read a scrap with `get_scrap`. On an empty wiki `next` says so
+instead of naming tools.
 
 ### `search_scraps`
 
-Search titles + body content with fuzzy matching.
+Search keys, titles, tags, link aliases, headings and descriptions. A link
+alias is the text another scrap shows when it links to this one, as in
+`[[key|alias]]` or `[alias](/key.md)`: it finds the scrap linked to, not the
+one holding the link. The rest of the body is not searched: read a hit with
+`get_scrap`.
+
+A keyword matches where it is written, ignoring case; a keyword of four or
+more letters also matches a word that has an extra letter in it, one per
+four letters of the keyword. Hits that match more keywords come first, then
+whole-word matches before partial ones, and a key or title before a tag or
+alias, then a heading, then a description.
 
 | Parameter | Type | Required | Default | Notes |
 |---|---|---|---|---|
@@ -69,7 +133,8 @@ Search titles + body content with fuzzy matching.
 | `num` | integer | no | 100 | Max results |
 | `logic` | `"or"` \| `"and"` | no | `"or"` | Multi-keyword logic |
 
-Returns: `{ results: [{ title, ctx }], count }`.
+Returns: `{ results: [{ key, title, ctx, description? }], count }`. `description`
+is the scrap's frontmatter description, present only on hits that have one.
 
 ### `list_tags`
 
@@ -79,17 +144,34 @@ Returns: `[{ title, backlinks_count }]`.
 
 ### `get_scrap`
 
-Retrieve a single scrap by title, optional context, optional heading, and
-optional field projection.
+Retrieve a single scrap by key, with an optional heading and an optional
+field projection.
 
 | Parameter | Type | Required | Notes |
 |---|---|---|---|
-| `title` | string | yes | Scrap title |
-| `ctx` | string | no | Context folder/path |
+| `key` | string | yes, unless `title` | Scrap key, as results return it |
+| `title` | string | no | Still accepted in place of `key`: the file name without `.md` |
+| `ctx` | string | no | Still accepted with `title`: context folder/path |
 | `heading` | string | no | Restrict body/structure fields to this section |
-| `fields` | string[] | no | Defaults to `["title", "ctx", "body"]`; allowed: `title`, `ctx`, `body`, `headings`, `code_blocks` |
+| `fields` | string[] | no | Defaults to `["key", "title", "ctx", "body"]`; allowed: `key`, `title`, `ctx`, `body`, `headings`, `code_blocks`, `type`, `description`, `generated`, `verified`, `sources`, `resource`, `status`, `superseded_by` |
 
-Returns the requested fields. Default response: `{ title, ctx, body }`.
+Returns the requested fields. Default response: `{ key, title, ctx, body }`. `type`
+and `description` are the scrap's frontmatter type and description, each
+`null` when it has none.
+`generated` is `{ by, at? }`: who wrote the content and when, `null` when
+the scrap has none.
+`verified` is `{ tier, entries }`: the trust tier (`unverified`,
+`machine-confirmed` or `human-reviewed`) and the confirmations newest first.
+`sources` is the list of `{ resource, id?, title?, author?, last_modified? }`
+the scrap derives from, in the order written. `resource` is the URI of what
+the scrap is about, `null` when it has none. `status` is the scrap's
+lifecycle, `stable` when it has none, and `superseded_by` is the replacement
+of a deprecated scrap, `{ path, key }` or `null`.
+
+`body` is the scrap's content without its frontmatter block. Line numbers in
+`headings` and `code_blocks` count lines of the source file, block included,
+so they are not offsets into `body`; see the
+[frontmatter reference](https://boykush.github.io/scraps/scraps/Reference/Frontmatter.html).
 
 ### `lookup_scrap_links`
 
@@ -97,20 +179,24 @@ Outbound wiki-links from a scrap.
 
 | Parameter | Type | Required |
 |---|---|---|
-| `title` | string | yes |
-| `ctx` | string | no |
+| `key` | string | yes, unless `title` |
+| `title` | string | no (still accepted in place of `key`) |
+| `ctx` | string | no (still accepted with `title`) |
 
 Returns outbound reference occurrences:
 
 ```json
 {
   "results": [
-    { "kind": "link", "title": "Target", "ctx": null, "heading": "Install" },
-    { "kind": "embed", "title": "Guide", "ctx": "Docs", "heading": null }
+    { "kind": "link", "key": "Target", "title": "Target", "ctx": null, "heading": "Install" },
+    { "kind": "embed", "key": "Docs/Guide", "title": "Guide", "ctx": "Docs", "heading": null },
+    { "kind": "source", "key": "Blog/Intro", "title": "Intro", "ctx": "Blog", "heading": null }
   ],
-  "count": 2
+  "count": 3
 }
 ```
+
+`source` is a frontmatter `sources` entry whose `resource` is a path to a scrap.
 
 ### `lookup_scrap_backlinks`
 
@@ -118,10 +204,52 @@ Inbound wiki-links to a scrap.
 
 | Parameter | Type | Required |
 |---|---|---|
-| `title` | string | yes |
-| `ctx` | string | no |
+| `key` | string | yes, unless `title` |
+| `title` | string | no (still accepted in place of `key`) |
+| `ctx` | string | no (still accepted with `title`) |
 
-Returns: `{ results: [{ title, ctx }], count }`.
+Returns: `{ results: [{ key, title, ctx, kinds }], count }`. `kinds` says how
+each scrap links here: `link` from its body, `source` from its `sources`.
+
+### `lookup_scrap_neighborhood`
+
+The neighborhood around a scrap as a graph: everything within a few hops, in
+both link directions, with the links between them.
+
+| Parameter | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `key` | string | yes, unless `title` | — | Scrap the map opens around |
+| `title` | string | no | — | Still accepted in place of `key`: the file name without `.md` |
+| `ctx` | string | no | — | Still accepted with `title`: context folder/path |
+| `depth` | integer | no | 1 | Hops walked out from the scrap, capped at 5 |
+| `limit` | integer | no | 50 | Maximum nodes in the response |
+
+Returns:
+
+```json
+{
+  "nodes": [
+    { "key": "Microservices", "title": "Microservices", "ctx": null, "hop": 0 },
+    { "key": "Patterns/Strangler Fig", "title": "Strangler Fig", "ctx": "Patterns", "hop": 1 }
+  ],
+  "edges": [
+    {
+      "from": { "key": "Microservices", "title": "Microservices", "ctx": null },
+      "to": { "key": "Patterns/Strangler Fig", "title": "Strangler Fig", "ctx": "Patterns" }
+    }
+  ],
+  "count": 2,
+  "truncated": false,
+  "dropped": 0
+}
+```
+
+`hop` is the shortest distance from the scrap you asked about, and `edges`
+covers every wiki-link between returned nodes, written in link direction. Tags
+are not edges — `lookup_tag_backlinks` expands those. Bodies stay out of the
+map: read a node with `get_scrap`. When `truncated` is true the node cap cut the
+walk short and `dropped` counts what it left out — raise `limit` or lower
+`depth`.
 
 ### `lookup_tag_backlinks`
 
@@ -131,7 +259,53 @@ Scraps that reference a specific tag.
 |---|---|---|
 | `tag` | string | yes |
 
-Returns: `{ results: [{ title, ctx }], count }`.
+Returns: `{ results: [{ key, title, ctx }], count }`.
+
+### `list_types`
+
+List the types in use with the number of scraps of each, most used first. A
+type is the `type` key of a scrap's frontmatter. Takes no parameters.
+
+Returns: `{ results: [{ type, scraps_count }], count }`.
+
+### `lookup_type_scraps`
+
+Scraps of a specific type. The type is matched exactly and case-sensitively.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `type` | string | yes |
+
+Returns: `{ results: [{ key, title, ctx }], count }`.
+
+### `list_todos`
+
+Markdown task list items aggregated across every scrap.
+
+| Parameter | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `status` | `"open"` \| `"done"` \| `"deferred"` \| `"all"` | no | `"open"` | Task status filter |
+
+Returns:
+
+```json
+{
+  "results": [
+    {
+      "scrap": { "key": "Programming/Rust/borrowing", "title": "borrowing", "ctx": "Programming/Rust" },
+      "status": "open",
+      "text": "implement Drop for X",
+      "line": 3
+    }
+  ],
+  "count": 1
+}
+```
+
+`- [ ]` is `open`, `- [x]` is `done` and `- [-]` is `deferred`; any other symbol
+is skipped, and items inside fenced code blocks are not tasks. Results are
+ordered by context, then file name, then line, and carry the same shape as
+`scraps todo --json`. Read the scrap a task sits in with `get_scrap`.
 
 ## Manual setup (without the plugin)
 
@@ -154,5 +328,5 @@ Replace `~/path/to/your/wiki` with the directory containing `.scraps.toml`. stdi
 ## Further reading
 
 - Scraps documentation: <https://boykush.github.io/scraps/>
-- AI integration overview: <https://boykush.github.io/scraps/scraps/how-to/integrate-with-ai-assistants.html>
+- AI integration overview: <https://boykush.github.io/scraps/scraps/How-to/Integrate%20with%20AI%20Assistants.html>
 - CLI + JSON skills bundle: [`llm-wiki` plugin](../llm-wiki/README.md)

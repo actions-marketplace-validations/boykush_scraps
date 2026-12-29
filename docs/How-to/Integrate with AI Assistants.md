@@ -1,3 +1,7 @@
+---
+type: How-to
+---
+
 #[[Integration]] #[[Emit/CLI JSON]]
 
 Scraps integrates with AI assistants in two ways. **CLI + JSON is the primary
@@ -12,21 +16,29 @@ server.
 
 ```bash
 ❯ scraps search "rust cli" --logic and --json
-❯ scraps get "Getting Started" --json
-❯ scraps get "Getting Started" --heading "Install" --json body
-❯ scraps get "Getting Started" --json code_blocks
-❯ scraps get "Getting Started" --json images
-❯ scraps links "Getting Started" --json
-❯ scraps backlinks "Configuration" --json
+❯ scraps get "Tutorial/Getting Started" --json
+❯ scraps get "Tutorial/Getting Started" --heading "Install" --json body
+❯ scraps get "Tutorial/Getting Started" --json code_blocks
+❯ scraps get "Tutorial/Getting Started" --json images
+❯ scraps links "Tutorial/Getting Started" --json
+❯ scraps backlinks "Reference/Configuration" --json
 ❯ scraps tag list --json
+❯ scraps type list --json
 ❯ scraps todo --status all --json
 ```
 
-`scraps get --json` defaults to `title`, `ctx`, and `body`. It can project
-specific fields (`title`, `ctx`, `body`, `headings`, `code_blocks`, `images`) so an
-agent can avoid loading full bodies when it only needs structure or examples.
-`scraps links --json` returns outbound `link` and `embed` references with
-optional heading targets; `backlinks` stays a scrap-level inbound lookup.
+Every result names a scrap by its `key`, next to the `title` readers see and
+its `ctx`; pass the `key` back to read or traverse that scrap. The older
+`scraps get <name> --ctx <ctx>` form is still supported.
+
+`scraps get --json` defaults to `key`, `title`, `ctx`, and `body`. It can project
+specific fields (`key`, `title`, `ctx`, `body`, `headings`, `code_blocks`, `images`, `type`,
+`description`, `generated`, `verified`, `sources`, `resource`, `status`,
+`superseded_by`) so an agent can avoid loading full bodies when it only needs
+structure or examples.
+`scraps links --json` returns outbound `link`, `embed` and `source` references
+with optional heading targets; `backlinks` stays a scrap-level inbound lookup
+and says by which kinds each scrap links in.
 
 The full command map is in [[Reference/CLI Overview]]. Each command's `--help`
 documents flags and JSON shape.
@@ -50,6 +62,20 @@ the official docs:
 
 Install instructions live in the plugin README so that marketplace browsers
 have everything in one place.
+
+### Personal knowledge management skills
+
+Where llm-wiki has the model maintain the wiki, the **pkm plugin** is for a
+wiki you write for yourself. Its skills keep what the model summarized apart
+from what you understood:
+
+<https://github.com/boykush/scraps/tree/main/plugins/pkm>
+
+| Skill | Role |
+|---|---|
+| `/learn` | Explain a source on the pages you already have, check comprehension, and write only what passed |
+| `/recall` | Ask you to recall the pages confirmed long ago, and renew the confirmation of those you still hold |
+| `/digest` | Record an article or talk as one short linked page, without dialogue unless the URL leads to a more primary source |
 
 ## MCP (for MCP-compatible clients)
 
@@ -108,3 +134,28 @@ nothing to keep running, no MCP client implementation required, works with
 any shell-capable agent. MCP is the right choice when your agent already
 expects MCP tools as its integration surface, and `--http` is the right
 transport when several repositories share one wiki.
+
+### Tracing
+
+A server that others reach can report what it serves. Name an OTLP endpoint
+in its environment and it exports one OpenTelemetry span per MCP request;
+leave it unset and nothing is exported:
+
+```bash
+❯ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
+  OTEL_SERVICE_NAME=wiki \
+    scraps -C ~/path/to/your/wiki mcp serve --http
+```
+
+The spans follow OpenTelemetry's
+[semantic conventions for MCP](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/mcp.md),
+so a tool call shows up as `tools/call search_scraps` rather than as an
+anonymous `POST /mcp`. The exporter reads the SDK's standard
+[`OTEL_*` variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/)
+and speaks OTLP over plain HTTP only — no TLS and no gRPC — so point it at
+a collector next to the server rather than at a backend across the
+internet.
+
+Tool arguments and error messages stay off the spans, because a search
+query says what a session was working on. Setting
+`OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true` records them.

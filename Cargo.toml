@@ -1,53 +1,73 @@
 [workspace]
 [workspace.package]
-edition = "2021"
+edition = "2024"
 authors = ["boykush <boykush315@gmail.com>"]
 license = "MIT"
-version = "2.0.0"
+version = "5.5.0"
 description = "Scraps is a portable CLI knowledge hub for managing interconnected Markdown documentation with Wiki-link notation."
 homepage = "https://boykush.github.io/scraps"
 repository = "https://github.com/boykush/scraps"
 documentation = "https://boykush.github.io/scraps"
-rust-version = "1.92"
+rust-version = "1.98"
 [workspace.dependencies.scraps_libs]
-version = "2.0.0"
+version = "5.5.0"
 path = "modules/libs"
 [workspace.dependencies]
-anyhow = "=1.0.104"
-thiserror = "=2.0.20"
-url = { version = "=2.5.8", features = ["serde"] }
-itertools = "=0.15.0"
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.151"
-toml = "=1.1.4"
+aho-corasick = "=1.1.5"
+anyhow = "=1.0.105"
+thiserror = "=2.0.27"
+url = { version = "=2.5.9", features = ["serde"] }
+itertools = "=0.16.0"
+serde = { version = "=1.0.230", features = ["derive"] }
+# preserve_order keeps frontmatter keys in the order the author wrote them,
+# which is the point of passing them through untouched.
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 rayon = "=1.12.0"
-clap = { version = "=4.6.6", features = ["derive", "env"] }
-config = { version = "=0.15.25", features = ["toml"] }
-tera = { version = "=2.3.0", features = ["glob_fs"] }
-once_cell = "=1.21.4"
-chrono = "=0.4.45"
+clap = { version = "=4.6.10", features = ["derive", "env"] }
+config = { version = "=0.15.27", features = ["toml"] }
+tera = { version = "=2.4.0", features = ["glob_fs"] }
+chrono = "=0.4.46"
 chrono-tz = { version = "=0.10.4", features = ["serde"] }
 colored = "=3.1.1"
-hyper = { version = "=1.11.1", features = ["full"] }
-tokio = { version = "=1.53.1", features = ["full"] }
+hyper = { version = "=1.13.1", features = ["full"] }
+tokio = { version = "=1.55.1", features = ["full"] }
 http-body-util = "=0.1.5"
-hyper-util = { version = "=0.1.20", features = ["full"] }
+hyper-util = { version = "=0.1.22", features = ["full"] }
 percent-encoding = "=2.3.2"
-tracing = "=0.1.44"
-tracing-subscriber = "=0.3.23"
+tracing = "=0.1.45"
+tracing-subscriber = "=0.3.24"
 clap-verbosity-flag = "=3.0.4"
 indicatif = "=0.18.6"
-rmcp = { version = "=3.2.0", features = [
+rmcp = { version = "=3.17.0", features = [
     "server",
     "transport-streamable-http-server",
 ] }
-schemars = "=1.2.2"
-rstest = "=0.26.1"
+opentelemetry = { version = "=0.33.1", default-features = false, features = [
+    "trace",
+    "internal-logs",
+] }
+# hyper needs a Tokio runtime, which the SDK's default thread-based batch
+# processor does not provide; the async-runtime one is still feature-gated.
+opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = [
+    "trace",
+    "internal-logs",
+    "rt-tokio",
+    "experimental_trace_batch_span_processor_with_async_runtime",
+] }
+# OTLP/HTTP over the hyper already in the tree, rather than gRPC or reqwest.
+opentelemetry-otlp = { version = "=0.33.1", default-features = false, features = [
+    "trace",
+    "http-proto",
+    "hyper-client",
+    "internal-logs",
+] }
+# Built against one opentelemetry minor: the two only move together.
+tracing-opentelemetry = { version = "=0.34.0", default-features = false }
+schemars = "=1.2.3"
+rstest = "=0.29.1"
 tempfile = "=3.27.0"
-tokio-util = "=0.7.19"
-futures = "=0.3.34"
-annotate-snippets = "=0.12.16"
-comfy-table = { version = "=8.0.0", features = ["custom_styling"] }
+annotate-snippets = "=0.12.18"
+comfy-table = { version = "=8.0.1", features = ["custom_styling"] }
 
 [package]
 edition.workspace = true
@@ -71,20 +91,19 @@ include = [
 [dependencies]
 # sub crates
 scraps_libs.workspace = true
-scraps_libs.features = ["git", "html", "lang", "markdown", "model", "search", "slugify"]
+scraps_libs.features = ["frontmatter", "git", "html", "lang", "markdown", "model", "search", "slugify"]
 #external crates
+aho-corasick.workspace = true
 url.workspace = true
 itertools.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-toml.workspace = true
 rayon.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 clap.workspace = true
 config.workspace = true
 tera.workspace = true
-once_cell.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 colored.workspace = true
@@ -98,6 +117,10 @@ tracing-subscriber.workspace = true
 clap-verbosity-flag.workspace = true
 indicatif.workspace = true
 rmcp.workspace = true
+opentelemetry.workspace = true
+opentelemetry_sdk.workspace = true
+opentelemetry-otlp.workspace = true
+tracing-opentelemetry.workspace = true
 schemars.workspace = true
 annotate-snippets.workspace = true
 comfy-table.workspace = true
@@ -108,5 +131,11 @@ scraps_libs.features = ["git_test"]
 rstest.workspace = true
 tempfile.workspace = true
 rmcp = { workspace = true, features = ["client", "server", "transport-async-rw"] }
-tokio-util.workspace = true
-futures.workspace = true
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+
+[profile.dev]
+# Worktrees share one target/, and on macOS (unpacked by default) each build
+# of diverging sources leaves object files behind that nothing removes.
+# packed bundles them into .dSYM; line tables keep dsymutil fast.
+split-debuginfo = "packed"
+debug = "line-tables-only"

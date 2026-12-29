@@ -4,15 +4,32 @@ use std::{
     process::{Command, Stdio},
 };
 
+mod last_commit;
+
 pub trait GitCommand {
     fn init(&self, path: &Path) -> io::Result<()>;
     fn commited_ts(&self, path: &Path) -> io::Result<Option<i64>>;
+    /// `commited_ts` of each of `rel_paths` (relative to `dir`), in order.
+    /// The default asks once per path; an implementation can instead read
+    /// the history once for all of them.
+    fn commited_ts_many(&self, dir: &Path, rel_paths: &[&str]) -> io::Result<Vec<Option<i64>>> {
+        rel_paths
+            .iter()
+            .map(|rel_path| self.commited_ts(&dir.join(rel_path)))
+            .collect()
+    }
     /// Whether `path` lives inside a git working tree.
     ///
     /// Returns `Ok(false)` when git reports the path is not inside a working
     /// tree. A missing `git` binary is also reported as `Ok(false)` so that
     /// callers can degrade gracefully without distinguishing the two cases.
     fn is_git_repository(&self, path: &Path) -> io::Result<bool>;
+    /// The commit `HEAD` names in the repository containing `path`, `None`
+    /// when there is no repository, no commit yet, or no git binary.
+    /// `commited_ts` only changes when HEAD does, so this keys its cache.
+    fn head_commit(&self, _path: &Path) -> io::Result<Option<String>> {
+        Ok(None)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +70,29 @@ impl GitCommand for GitCommandImpl {
         Ok(commited_ts)
     }
 
+    fn commited_ts_many(&self, dir: &Path, rel_paths: &[&str]) -> io::Result<Vec<Option<i64>>> {
+        let prefix = Command::new("git")
+            .current_dir(dir)
+            .args(["rev-parse", "--show-prefix"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()?;
+        let prefix = String::from_utf8_lossy(&prefix.stdout);
+        let prefix = prefix.trim_end_matches(['\r', '\n']);
+        let log = Command::new("git")
+            .current_dir(dir)
+            .args(last_commit::LOG_ARGS)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()?;
+
+        let timestamps = last_commit::timestamps(&log.stdout);
+        Ok(rel_paths
+            .iter()
+            .map(|rel_path| timestamps.get(&format!("{prefix}{rel_path}")).copied())
+            .collect())
+    }
+
     fn is_git_repository(&self, path: &Path) -> io::Result<bool> {
         let result = Command::new("git")
             .current_dir(path)
@@ -68,6 +108,25 @@ impl GitCommand for GitCommandImpl {
                     && String::from_utf8_lossy(&output.stdout).trim() == "true")
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn head_commit(&self, path: &Path) -> io::Result<Option<String>> {
+        let result = Command::new("git")
+            .current_dir(path)
+            .args(["rev-parse", "--verify", "HEAD"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output();
+
+        match result {
+            Ok(output) if output.status.success() => {
+                let head = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                Ok((!head.is_empty()).then_some(head))
+            }
+            Ok(_) => Ok(None),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
     }
@@ -95,6 +154,9 @@ pub mod tests {
         }
         fn is_git_repository(&self, _path: &Path) -> io::Result<bool> {
             Ok(true)
+        }
+        fn head_commit(&self, _path: &Path) -> io::Result<Option<String>> {
+            Ok(Some("test-head".to_string()))
         }
     }
 

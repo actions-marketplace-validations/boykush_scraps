@@ -39,12 +39,9 @@ Help us make Scraps more accessible by:
 
 ---
 
-## Claude Code Plugins
+## Commit Messages
 
-This project uses [Claude Code](https://claude.com/claude-code) plugins for development workflow:
-
-- `/commit` — Create a conventional commit
-- `/commit-push-pr` — Create branch, commit, push, and open a PR in one step
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `chore:`, …). A `!` after the type marks a breaking change.
 
 ---
 
@@ -73,7 +70,7 @@ mise install
 
 This will automatically install the correct versions of:
 - **Rust** (stable version)
-- **Node.js** (for E2E tests)
+- **Node.js** and **pnpm** (for E2E tests, design tokens and the bundled browser libraries and fonts)
 - **hk** (git hook manager)
 - **pkl** (configuration language)
 - Any other tools specified in the project configuration
@@ -88,7 +85,7 @@ The pre-commit hook runs quality checks on staged files:
   - Code formatting check (rustfmt)
   - Linter checks (clippy)
 - **PKL files (*.pkl)**: Validates configuration syntax
-- **Plugin sources (`plugins/**`)**: Runs `mise run plugins:check-version`, which blocks the commit when a plugin's content (skills, agents, etc.) changes without also updating its `.claude-plugin/plugin.json` / `.codex-plugin/plugin.json` (i.e. bumping the `version`).
+- **Plugin sources (`plugins/**`)**: Runs `mise run plugins:check-version`, which blocks the commit when a plugin's content (skills, agents, etc.) changes without also updating its `.claude-plugin/plugin.json` / `.codex-plugin/plugin.json` (i.e. bumping the `version`). Once the bump reaches `main`, `.github/workflows/plugin-tags.yml` tags the plugin `<plugin>--v<version>` for apm users, independently of Scraps' own releases.
 - **Design tokens (`tokens/**`)**: Runs `mise run tokens:check-contrast`, which blocks the commit when a semantic colour role falls below WCAG AA against its surface. Only this half of `tokens:check` runs on commit — it needs nothing but `python3`. The other half, which regenerates `src/usecase/build/css/builtins/_tokens.css` and fails if the committed file is stale, needs Node and runs in CI (`.github/workflows/tokens-check.yml`). Run `mise run tokens:check` locally to get both.
 
 If any check fails, the commit will be blocked. Fix the issues and try again.
@@ -186,8 +183,28 @@ test('example test', async ({ page }) => {
 
 **Critical Requirement**: All changes must maintain build times under 4 seconds.
 
-The performance test runs automatically on every pull request and:
+The performance test runs automatically on every pull request that touches
+what goes into the release build (the paths are listed in
+[performance.yml](.github/workflows/performance.yml)) and:
 - Builds Scraps in release mode (`cargo build --release`)
-- Tests against the [boykush/wiki](https://github.com/boykush/wiki) repository
+- Tests against the [boykush/wiki](https://github.com/boykush/wiki) repository,
+  cloned with its full history so the git-derived commit dates are read as
+  they are in a real deploy
 - Measures `scraps build -v` execution time
 - **Fails the PR if build time reaches 4 seconds**
+
+### Plugin Evals
+
+The `pkm` plugin carries an eval suite under `plugins/pkm/evals/`, run with [`claude plugin eval`](https://code.claude.com/docs/en/plugin-evals). Each case starts from a small fixture wiki and grades what the skill did.
+
+```bash
+# Run the whole suite (each case three times, with and without the plugin)
+mise run plugins:eval
+
+# One quick pass while editing a skill
+mise run plugins:eval --case digest-article --runs 1 --ablation none
+```
+
+The task builds scraps from the checkout and puts it first on `PATH`, so the skills are graded against the CLI under development. Runs call the model with your own Claude Code credentials and count against your usage; the suite is not run in CI. On Linux the granted `Bash` tool needs `bubblewrap` and `socat` for the sandbox.
+
+Run it when you change a skill under `plugins/pkm/`, or a CLI command those skills call.

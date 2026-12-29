@@ -1,17 +1,11 @@
 use std::collections::HashMap;
 
-use scraps_libs::model::{
-    base_url::BaseUrl, content::Content, key::ScrapKey, scrap::Scrap, tag::Tag,
-};
+use scraps_libs::model::{base_url::BaseUrl, content::Content, key::ScrapKey, scrap::Scrap};
 
 use crate::error::ScrapsResult;
 use crate::usecase::build::model::{
-    backlinks_map::BacklinksMap,
-    css::CssMetadata,
-    html::HtmlMetadata,
-    list_view_configs::ListViewConfigs,
-    scrap_detail::{ScrapDetail, ScrapDetails},
-    site_nav::SiteNav,
+    backlinks_map::BacklinksMap, css::CssMetadata, html::HtmlMetadata,
+    list_view_configs::ListViewConfigs, scrap_detail::ScrapDetails, site_nav::SiteNav,
 };
 
 pub trait HtmlIndexRenderer {
@@ -32,30 +26,18 @@ pub trait HtmlAboutRenderer {
         base_url: &BaseUrl,
         html_metadata: &HtmlMetadata,
         readme_content: &Content,
-        backlinks_map: &BacklinksMap,
         site_nav: &SiteNav,
     ) -> ScrapsResult<()>;
 }
 
 pub trait HtmlScrapRenderer {
-    fn render_scrap(
-        &self,
-        base_url: &BaseUrl,
-        html_metadata: &HtmlMetadata,
-        scrap_detail: &ScrapDetail,
-        backlinks_map: &BacklinksMap,
-        scraps_by_key: &HashMap<ScrapKey, Scrap>,
-        site_nav: &SiteNav,
-    ) -> ScrapsResult<()>;
-}
-
-pub trait HtmlScrapsIndexRenderer {
-    fn render_scraps_index(
+    fn render_scraps(
         &self,
         base_url: &BaseUrl,
         html_metadata: &HtmlMetadata,
         scrap_details: &ScrapDetails,
         backlinks_map: &BacklinksMap,
+        scraps_by_key: &HashMap<ScrapKey, &Scrap>,
         site_nav: &SiteNav,
     ) -> ScrapsResult<()>;
 }
@@ -71,19 +53,16 @@ pub trait HtmlTagsIndexRenderer {
     ) -> ScrapsResult<()>;
 }
 
-pub trait HtmlTagRenderer {
-    fn render_tag(
-        &self,
-        base_url: &BaseUrl,
-        html_metadata: &HtmlMetadata,
-        tag: &Tag,
-        backlinks_map: &BacklinksMap,
-        site_nav: &SiteNav,
-    ) -> ScrapsResult<()>;
-}
-
 pub trait CssRenderer {
     fn render_css(&self, css_metadata: &CssMetadata) -> ScrapsResult<()>;
+}
+
+pub trait FontsRenderer {
+    fn render_fonts(&self) -> ScrapsResult<()>;
+}
+
+pub trait JsRenderer {
+    fn render_js(&self) -> ScrapsResult<()>;
 }
 
 pub trait SearchIndexJsonRenderer {
@@ -94,10 +73,10 @@ pub trait BuildRenderer:
     HtmlIndexRenderer
     + HtmlAboutRenderer
     + HtmlScrapRenderer
-    + HtmlScrapsIndexRenderer
     + HtmlTagsIndexRenderer
-    + HtmlTagRenderer
     + CssRenderer
+    + FontsRenderer
+    + JsRenderer
     + SearchIndexJsonRenderer
     + Sync
 {
@@ -107,10 +86,10 @@ impl<T> BuildRenderer for T where
     T: HtmlIndexRenderer
         + HtmlAboutRenderer
         + HtmlScrapRenderer
-        + HtmlScrapsIndexRenderer
         + HtmlTagsIndexRenderer
-        + HtmlTagRenderer
         + CssRenderer
+        + FontsRenderer
+        + JsRenderer
         + SearchIndexJsonRenderer
         + Sync
 {
@@ -148,7 +127,6 @@ pub mod tests {
             _base_url: &BaseUrl,
             _html_metadata: &HtmlMetadata,
             _readme_content: &Content,
-            _backlinks_map: &BacklinksMap,
             _site_nav: &SiteNav,
         ) -> ScrapsResult<()> {
             Ok(())
@@ -156,26 +134,13 @@ pub mod tests {
     }
 
     impl HtmlScrapRenderer for BuildRendererTest {
-        fn render_scrap(
-            &self,
-            _base_url: &BaseUrl,
-            _html_metadata: &HtmlMetadata,
-            _scrap_detail: &ScrapDetail,
-            _backlinks_map: &BacklinksMap,
-            _scraps_by_key: &HashMap<ScrapKey, Scrap>,
-            _site_nav: &SiteNav,
-        ) -> ScrapsResult<()> {
-            Ok(())
-        }
-    }
-
-    impl HtmlScrapsIndexRenderer for BuildRendererTest {
-        fn render_scraps_index(
+        fn render_scraps(
             &self,
             _base_url: &BaseUrl,
             _html_metadata: &HtmlMetadata,
             _scrap_details: &ScrapDetails,
             _backlinks_map: &BacklinksMap,
+            _scraps_by_key: &HashMap<ScrapKey, &Scrap>,
             _site_nav: &SiteNav,
         ) -> ScrapsResult<()> {
             Ok(())
@@ -195,21 +160,20 @@ pub mod tests {
         }
     }
 
-    impl HtmlTagRenderer for BuildRendererTest {
-        fn render_tag(
-            &self,
-            _base_url: &BaseUrl,
-            _html_metadata: &HtmlMetadata,
-            _tag: &Tag,
-            _backlinks_map: &BacklinksMap,
-            _site_nav: &SiteNav,
-        ) -> ScrapsResult<()> {
+    impl CssRenderer for BuildRendererTest {
+        fn render_css(&self, _css_metadata: &CssMetadata) -> ScrapsResult<()> {
             Ok(())
         }
     }
 
-    impl CssRenderer for BuildRendererTest {
-        fn render_css(&self, _css_metadata: &CssMetadata) -> ScrapsResult<()> {
+    impl FontsRenderer for BuildRendererTest {
+        fn render_fonts(&self) -> ScrapsResult<()> {
+            Ok(())
+        }
+    }
+
+    impl JsRenderer for BuildRendererTest {
+        fn render_js(&self) -> ScrapsResult<()> {
             Ok(())
         }
     }

@@ -1,5 +1,5 @@
-use crate::input::file::read_scraps;
-use crate::mcp::json::scrap::ScrapKeyJson;
+use crate::ir::loader;
+use crate::mcp::json::scrap::{SearchHitJson, hit_status};
 use crate::usecase::search::usecase::SearchUsecase;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::ErrorCode;
@@ -9,6 +9,7 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 /// Search logic for combining multiple keywords
 #[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
@@ -37,13 +38,13 @@ pub struct SearchRequest {
     pub query: String,
     /// Maximum number of results to return (default: 100)
     pub num: Option<usize>,
-    /// Search logic: "and" (default, all keywords must match) or "or" (any keyword matches)
+    /// Search logic: "or" (default, any keyword matches) or "and" (all keywords must match)
     pub logic: Option<SearchLogic>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct SearchResponse {
-    pub results: Vec<ScrapKeyJson>,
+    pub results: Vec<SearchHitJson>,
     pub count: usize,
     pub next: String,
 }
@@ -55,7 +56,7 @@ pub async fn search_scraps(
     Parameters(request): Parameters<SearchRequest>,
 ) -> Result<CallToolResult, ErrorData> {
     // Load scraps from directory
-    let scraps = read_scraps::to_all_scraps(scraps_dir, exclude_dirs).map_err(|e| {
+    let scraps = loader::load_scraps(scraps_dir, exclude_dirs).map_err(|e| {
         ErrorData::new(
             ErrorCode(-32003),
             format!("Failed to load scraps: {e}"),
@@ -69,24 +70,27 @@ pub async fn search_scraps(
     // Execute search
     let num = request.num.unwrap_or(100);
     let logic = request.logic.unwrap_or_default().into();
-    let results = search_usecase
-        .execute(&scraps, &request.query, num, logic)
+    let results = tracing::info_span!("search")
+        .in_scope(|| search_usecase.execute(&scraps, &request.query, num, logic))
         .map_err(|e| ErrorData::new(ErrorCode(-32004), format!("Search failed: {e}"), None))?;
 
     // Convert results to structured response
-    let scrap_jsons: Vec<ScrapKeyJson> = results
+    let scrap_jsons: Vec<SearchHitJson> = results
         .into_iter()
-        .map(|result| ScrapKeyJson {
-            title: result.title.to_string(),
-            ctx: result.ctx.map(|c| c.to_string()),
+        .map(|result| SearchHitJson {
+            scrap: (&result.scrap).into(),
+            status: hit_status(&result.status),
+            description: result.description,
         })
         .collect();
 
     let count = scrap_jsons.len();
+    // Tells a search the hits answered from one that found nothing, when no read follows.
+    tracing::Span::current().set_attribute("scraps.search.result_count", count as i64);
     let next = if count == 0 {
         "No hits. Vary the keywords (default OR logic matches any), or start from the topic map with list_tags."
     } else {
-        "Read a hit with get_scrap {title, ctx}; then traverse it with lookup_scrap_links."
+        "Read a hit by passing its key back: get_scrap {key}; then traverse it with lookup_scrap_links."
     };
     let response = SearchResponse {
         results: scrap_jsons,

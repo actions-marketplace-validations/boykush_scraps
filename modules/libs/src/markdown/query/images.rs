@@ -1,12 +1,22 @@
-use comrak::{nodes::NodeValue, parse_document, Arena};
+use comrak::{
+    Arena,
+    nodes::{AstNode, NodeValue},
+    parse_document,
+};
 use url::Url;
 
 use super::common::options;
+use super::frontmatter::mask;
 
 pub fn images(text: &str) -> Vec<Url> {
     let arena = Arena::new();
     let opts = options();
-    let root = parse_document(&arena, text, &opts);
+    let root = parse_document(&arena, &mask(text), &opts);
+    images_in(root)
+}
+
+/// Walk an already-parsed document, so `ScrapFacts` can share one parse.
+pub(super) fn images_in<'a>(root: &'a AstNode<'a>) -> Vec<Url> {
     root.descendants()
         .filter_map(|node| match &node.data().value {
             NodeValue::Image(node_link) => Url::parse(&node_link.url).ok(),

@@ -1,10 +1,13 @@
 pub mod base_url;
 pub mod content;
 pub mod context;
-pub mod file;
+pub mod generated;
 pub mod key;
+pub mod lifecycle;
+pub mod page_path;
 pub mod scrap;
-pub mod slug;
+pub mod source;
+pub mod stem;
 pub mod tag;
 pub mod tags;
-pub mod title;
+pub mod verification;

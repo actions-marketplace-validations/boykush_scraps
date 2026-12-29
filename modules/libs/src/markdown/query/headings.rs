@@ -1,6 +1,11 @@
-use comrak::{nodes::NodeValue, parse_document, Arena};
+use comrak::{
+    Arena,
+    nodes::{AstNode, NodeValue},
+    parse_document,
+};
 
 use super::common::{collect_text, options};
+use super::frontmatter::mask;
 
 /// Structural information for a single markdown heading.
 ///
@@ -27,8 +32,12 @@ pub fn headings(text: &str) -> Vec<Heading> {
     }
     let arena = Arena::new();
     let opts = options();
-    let root = parse_document(&arena, text, &opts);
+    let root = parse_document(&arena, &mask(text), &opts);
+    headings_in(root)
+}
 
+/// Walk an already-parsed document, so `ScrapFacts` can share one parse.
+pub(super) fn headings_in<'a>(root: &'a AstNode<'a>) -> Vec<Heading> {
     let mut out: Vec<Heading> = Vec::new();
     let mut stack: Vec<(u8, String)> = Vec::new();
     for n in root.descendants() {

@@ -45,7 +45,7 @@ The plugin maps directly to Andrej Karpathy's *Ingest / Query / Lint* primitives
 
 ### `/ingest [source]`
 
-Add a new scrap and integrate it into the existing graph. Sources can be a prompt, a URL, or arbitrary markdown (e.g., a previous query answer for file-back). The skill researches related scraps, drafts the new scrap with appropriate tags and `[[Wiki-links]]`, applies cross-link updates following the link direction protocol (concrete → abstract), and runs a sanity lint.
+Add a new scrap and integrate it into the existing graph. Sources can be a prompt, a URL, or arbitrary markdown (e.g., a previous query answer for file-back). The skill researches related scraps, drafts the new scrap with appropriate tags, `[[Wiki-links]]` and a one-sentence frontmatter `description` that `scraps search` matches, applies cross-link updates following the link direction protocol (concrete → abstract), and runs a sanity lint.
 
 ### `/query [question]`
 
@@ -57,8 +57,8 @@ Answer a question against the wiki. The skill searches scraps with `scraps searc
 
 Translates a natural-language wiki-health request (e.g., "fix broken links", "audit orphans") into a small, deliberate set of `scraps lint` rules and runs them. Behavior branches per rule type:
 
-- **Mechanical** (`broken-link`, `broken-heading-ref`, `self-link`) — propose and apply fixes
-- **Judgment** (`dead-end`, `lonely`, `overlinking`) — read affected scraps and report; do not auto-fix
+- **Mechanical** (`broken-link`, `broken-heading-ref`, `self-link`, `source-has-page`) — propose and apply fixes
+- **Judgment** (`dead-end`, `lonely`, `overlinking`, `unlinkable-key`, `unportable-key`, `unlinked-mention`) — read affected scraps and report; do not auto-fix
 - **Informational** (`stale-by-git`) — list with metadata
 
 Lint warnings are signals against a purpose, not absolute errors. The agent rejects "run everything without a purpose" requests and asks for narrowing when intent is vague.

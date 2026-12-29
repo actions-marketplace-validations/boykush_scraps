@@ -1,5 +1,5 @@
 use crate::cli::path_resolver::PathResolver;
-use crate::error::{anyhow::Context, CliError, ScrapsResult};
+use crate::error::{CliError, ScrapsResult, anyhow::Context};
 use crate::usecase::build::model::{
     build_config::BuildConfig, color_scheme::ColorScheme, css::CssMetadata, html::HtmlMetadata,
     list_view_configs::ListViewConfigs, paging::Paging,
@@ -43,6 +43,7 @@ impl SsgConfig {
 #[derive(Debug, Deserialize, Default)]
 pub struct LintConfig {
     pub stale_by_git: Option<StaleByGitConfig>,
+    pub unportable_key: Option<UnportableKeyConfig>,
 }
 
 /// Configuration for the `stale_by_git` lint rule.
@@ -55,6 +56,14 @@ pub struct StaleByGitConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
     pub threshold_days: Option<u64>,
+}
+
+/// Configuration for the `unportable_key` lint rule, opted into the same way
+/// as `stale_by_git`: a bare `[lint.unportable_key]` enables it.
+#[derive(Debug, Deserialize)]
+pub struct UnportableKeyConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
 }
 
 fn default_true() -> bool {
@@ -109,16 +118,16 @@ impl ScrapConfig {
             .as_ref()
             .map(|c| c.as_lang_code())
             .unwrap_or(&default_lang_code);
-        let html_metadata =
-            HtmlMetadata::new(lang_code, &ssg.title, &ssg.description, &ssg.favicon);
-
         let default_color_scheme = ColorScheme::OsSetting;
-        let css_metadata = CssMetadata::new(
-            ssg.color_scheme
-                .as_ref()
-                .map(|c| c.as_color_scheme())
-                .unwrap_or(&default_color_scheme),
-        );
+        let color_scheme = ssg
+            .color_scheme
+            .as_ref()
+            .map(|c| c.as_color_scheme())
+            .unwrap_or(&default_color_scheme);
+        let html_metadata =
+            HtmlMetadata::new(lang_code, &ssg.title, &ssg.description, &ssg.favicon)
+                .with_color_scheme(color_scheme);
+        let css_metadata = CssMetadata::new(color_scheme);
 
         let paging = match ssg.paginate_by {
             None => Paging::Not,

@@ -2,6 +2,7 @@ mod cli;
 mod constants;
 mod error;
 mod input;
+mod ir;
 mod mcp;
 mod output;
 mod service;
@@ -19,14 +20,17 @@ fn main() -> error::ScrapsResult<()> {
 
     match command {
         cli::SubCommands::Init => cli::cmd::init::run(directory),
-        cli::SubCommands::Build { verbose, git } => cli::cmd::build::run(verbose, git, directory),
+        cli::SubCommands::Build { verbose, git } => {
+            cli::cmd::build::run(verbose, git.enabled(), directory)
+        }
+        cli::SubCommands::Check => cli::cmd::check::run(directory),
         cli::SubCommands::Get {
-            title,
+            key,
             ctx,
             heading,
             json,
         } => cli::cmd::get::run(
-            &title,
+            &key,
             ctx.as_deref(),
             heading.as_deref(),
             json.as_deref(),
@@ -37,15 +41,15 @@ fn main() -> error::ScrapsResult<()> {
             let rule_names: Vec<_> = rules.into_iter().map(Into::into).collect();
             cli::cmd::lint::run(directory, &rule_names)
         }
-        cli::SubCommands::Links { title, ctx, json } => cli::cmd::links::run(
-            &title,
+        cli::SubCommands::Links { key, ctx, json } => cli::cmd::links::run(
+            &key,
             ctx.as_deref(),
             json,
             directory,
             &mut std::io::stdout(),
         ),
-        cli::SubCommands::Backlinks { title, ctx, json } => cli::cmd::backlinks::run(
-            &title,
+        cli::SubCommands::Backlinks { key, ctx, json } => cli::cmd::backlinks::run(
+            &key,
             ctx.as_deref(),
             json,
             directory,
@@ -64,7 +68,7 @@ fn main() -> error::ScrapsResult<()> {
             directory,
             &mut std::io::stdout(),
         ),
-        cli::SubCommands::Serve { git } => cli::cmd::serve::run(git, directory),
+        cli::SubCommands::Serve { git } => cli::cmd::serve::run(git.enabled(), directory),
         cli::SubCommands::Tag { tag_command } => match tag_command {
             cli::TagSubCommands::List { json } => {
                 cli::cmd::tag::list::run(json, directory, &mut std::io::stdout())
@@ -73,6 +77,25 @@ fn main() -> error::ScrapsResult<()> {
                 cli::cmd::tag::backlinks::run(&tag, json, directory, &mut std::io::stdout())
             }
         },
+        cli::SubCommands::Type { type_command } => match type_command {
+            cli::TypeSubCommands::List { json } => {
+                cli::cmd::scrap_type::list::run(json, directory, &mut std::io::stdout())
+            }
+            cli::TypeSubCommands::Scraps { name, json } => {
+                cli::cmd::scrap_type::scraps::run(&name, json, directory, &mut std::io::stdout())
+            }
+        },
+        cli::SubCommands::Verified {
+            by,
+            older_than,
+            json,
+        } => cli::cmd::verified::run(
+            by.into(),
+            older_than,
+            json,
+            directory,
+            &mut std::io::stdout(),
+        ),
         cli::SubCommands::Todo { status, json } => {
             cli::cmd::todo::run(status.into(), json, directory, &mut std::io::stdout())
         }

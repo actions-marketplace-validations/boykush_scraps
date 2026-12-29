@@ -1,12 +1,12 @@
-use clap_verbosity_flag::{log, Verbosity, WarnLevel};
+use clap_verbosity_flag::{Verbosity, WarnLevel, log};
 use std::path::Path;
 use std::time::Instant;
-use tracing::{span, Level};
+use tracing::{Level, span};
 use tracing_subscriber::fmt::format::FmtSpan;
 
 use crate::cli::progress::ProgressImpl;
 use crate::error::ScrapsResult;
-use crate::input::file::read_scraps;
+use crate::ir::loader;
 use crate::output::build_renderer::BuildRendererImpl;
 use crate::usecase::build::usecase::BuildUsecase;
 
@@ -46,13 +46,13 @@ fn execute(git: bool, project_path: Option<&Path>) -> ScrapsResult<()> {
     let static_dir_path = path_resolver.static_dir();
     let output_dir_path = path_resolver.output_dir(&config);
 
-    // Input: read scraps (with git timestamps if --git is set) and README.
+    // Input: read scraps (with git timestamps unless --no-git) and README.
     // The wiki root is the project root, so skip `static/` and the configured
     // output directory at the top level.
     let git_command = git.then(GitCommandImpl::new);
     let exclude_dirs = vec![static_dir_path.clone(), output_dir_path.clone()];
     let (scraps_with_ts, readme_text) =
-        read_scraps::to_all_scraps_with_timestamps(&scraps_dir_path, &exclude_dirs, git_command)?;
+        loader::load_scraps_with_timestamps(&scraps_dir_path, &exclude_dirs, git_command)?;
 
     let renderer = BuildRendererImpl::new(&static_dir_path, &output_dir_path)?;
     let usecase = BuildUsecase::new();
@@ -73,7 +73,7 @@ fn execute(git: bool, project_path: Option<&Path>) -> ScrapsResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{temp_scrap_project, TempScrapProject};
+    use crate::test_fixtures::{TempScrapProject, temp_scrap_project};
     use rstest::rstest;
     use std::fs;
 
@@ -140,7 +140,7 @@ mod tests {
         assert!(result.is_ok());
 
         let html = fs::read_to_string(project.output_path("scraps/source.html")).unwrap();
-        assert!(html.contains("http://localhost:1112/tags/ai/ml.html"));
+        assert!(html.contains("http://localhost:1112/tags/ai/ml/"));
         assert!(html.contains("embedded body"));
         assert!(!html.contains("hidden body"));
     }
@@ -157,7 +157,55 @@ mod tests {
         assert!(result.is_ok());
 
         let index = fs::read_to_string(project.output_path("index.html")).unwrap();
-        assert!(index.contains("tags/ai.html"));
+        assert!(index.contains("tags/ai/"));
+    }
+
+    #[rstest]
+    fn run_writes_every_name_to_a_page_of_its_own(
+        #[from(temp_scrap_project)] project: TempScrapProject,
+    ) {
+        project
+            .add_config(b"[ssg]\nbase_url = \"http://localhost:1112/\"\ntitle = \"Test\"")
+            .add_scrap("a b.md", b"spaced #[[a b]] #[[index]]")
+            .add_scrap("a-b.md", b"dashed #[[a-b]]")
+            .add_scrap("What is it?.md", b"asked")
+            .add_scrap("What is it question.md", b"spelled out")
+            .add_scrap("index.md", b"a scrap named index")
+            .add_scrap(
+                "hub.md",
+                b"[[a b]] [[a-b]] [[What is it?]] [dashed](a-b.md)",
+            )
+            .add_scrap("typed.md", b"---\ntype: index\n---\n");
+
+        let result = execute(false, Some(project.project_root.as_path()));
+        assert!(result.is_ok());
+
+        let read = |path: &str| fs::read_to_string(project.output_path(path)).unwrap();
+
+        // Names that used to slugify to one path each keep their own page.
+        assert!(read("scraps/a b.html").contains("spaced"));
+        assert!(read("scraps/a-b.html").contains("dashed"));
+        assert!(read("scraps/What is it?.html").contains("asked"));
+        assert!(read("scraps/What is it question.html").contains("spelled out"));
+        assert!(read("tags/a b/index.html").contains("scraps/a%20b.html"));
+        assert!(read("tags/a-b/index.html").contains("scraps/a-b.html"));
+
+        // A scrap and a tag named `index` are pages like any other, and a
+        // type named `index` is a query on a list rather than a path.
+        assert!(read("scraps/index.html").contains("a scrap named index"));
+        assert!(read("tags/index/index.html").contains("1 of 7 scraps"));
+        assert!(read("index.html").contains(r#"href="?type=index""#));
+        assert!(read("all-tags/index.html").contains("class=\"tag-links\""));
+        assert!(read("index.html").contains("all scraps"));
+
+        let hub = read("scraps/hub.html");
+        for href in [
+            "http://localhost:1112/scraps/a%20b.html",
+            "http://localhost:1112/scraps/a-b.html",
+            "http://localhost:1112/scraps/What%20is%20it%3F.html",
+        ] {
+            assert!(hub.contains(&format!("href=\"{href}\"")), "missing {href}");
+        }
     }
 
     #[rstest]
@@ -172,7 +220,7 @@ mod tests {
         assert!(result.is_ok());
 
         // Outside a git repo `commited_ts` is None so the conditional block
-        // is omitted; this test just asserts that --git does not error out.
+        // is omitted; this test just asserts that the git read does not error out.
         let html = fs::read_to_string(project.output_path("scraps/test1.html")).unwrap();
         assert!(!html.is_empty());
     }

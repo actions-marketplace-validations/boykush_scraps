@@ -1,30 +1,26 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use scraps_libs::model::{
-    base_url::BaseUrl, content::Content, key::ScrapKey, scrap::Scrap, tag::Tag,
-};
+use scraps_libs::model::{base_url::BaseUrl, content::Content, key::ScrapKey, scrap::Scrap};
 
 use crate::error::ScrapsResult;
 use crate::service::search::render::SearchIndexRender;
+use crate::service::tera_render::RenderOutput;
 use crate::usecase::build::{
     css::render::CSSRender,
+    fonts::FontsRender,
     html::{
         about_render::AboutRender, index_render::IndexRender, scrap_render::ScrapRender,
-        scraps_index_render::ScrapsIndexRender, tag_render::TagRender,
         tags_index_render::TagsIndexRender,
     },
+    js::JsRender,
     model::{
-        backlinks_map::BacklinksMap,
-        css::CssMetadata,
-        html::HtmlMetadata,
-        list_view_configs::ListViewConfigs,
-        scrap_detail::{ScrapDetail, ScrapDetails},
-        site_nav::SiteNav,
+        backlinks_map::BacklinksMap, css::CssMetadata, html::HtmlMetadata,
+        list_view_configs::ListViewConfigs, scrap_detail::ScrapDetails, site_nav::SiteNav,
     },
     renderer::{
-        CssRenderer, HtmlAboutRenderer, HtmlIndexRenderer, HtmlScrapRenderer,
-        HtmlScrapsIndexRenderer, HtmlTagRenderer, HtmlTagsIndexRenderer, SearchIndexJsonRenderer,
+        CssRenderer, FontsRenderer, HtmlAboutRenderer, HtmlIndexRenderer, HtmlScrapRenderer,
+        HtmlTagsIndexRenderer, JsRenderer, SearchIndexJsonRenderer,
     },
 };
 
@@ -35,24 +31,39 @@ pub struct BuildRendererImpl {
     index_render: IndexRender,
     about_render: AboutRender,
     scrap_render: ScrapRender,
-    scraps_index_render: ScrapsIndexRender,
     tags_index_render: TagsIndexRender,
-    tag_render: TagRender,
     css_render: CSSRender,
+    fonts_render: FontsRender,
+    js_render: JsRender,
     search_index_render: SearchIndexRender,
 }
 
 impl BuildRendererImpl {
     pub fn new(static_dir_path: &Path, output_dir_path: &Path) -> ScrapsResult<BuildRendererImpl> {
+        Self::with_output(
+            static_dir_path,
+            &RenderOutput::Dir(output_dir_path.to_path_buf()),
+        )
+    }
+
+    /// Renders every page and keeps none, for checking that a build passes.
+    pub fn discarding(static_dir_path: &Path) -> ScrapsResult<BuildRendererImpl> {
+        Self::with_output(static_dir_path, &RenderOutput::Discard)
+    }
+
+    fn with_output(
+        static_dir_path: &Path,
+        output: &RenderOutput,
+    ) -> ScrapsResult<BuildRendererImpl> {
         Ok(BuildRendererImpl {
-            index_render: IndexRender::new(static_dir_path, output_dir_path)?,
-            about_render: AboutRender::new(static_dir_path, output_dir_path)?,
-            scrap_render: ScrapRender::new(static_dir_path, output_dir_path)?,
-            scraps_index_render: ScrapsIndexRender::new(static_dir_path, output_dir_path)?,
-            tags_index_render: TagsIndexRender::new(static_dir_path, output_dir_path)?,
-            tag_render: TagRender::new(static_dir_path, output_dir_path)?,
-            css_render: CSSRender::new(static_dir_path, output_dir_path)?,
-            search_index_render: SearchIndexRender::new(static_dir_path, output_dir_path)?,
+            index_render: IndexRender::new(static_dir_path, output)?,
+            about_render: AboutRender::new(static_dir_path, output)?,
+            scrap_render: ScrapRender::new(static_dir_path, output)?,
+            tags_index_render: TagsIndexRender::new(static_dir_path, output)?,
+            css_render: CSSRender::new(static_dir_path, output)?,
+            fonts_render: FontsRender::new(output),
+            js_render: JsRender::new(output),
+            search_index_render: SearchIndexRender::new(static_dir_path, output)?,
         })
     }
 }
@@ -84,54 +95,29 @@ impl HtmlAboutRenderer for BuildRendererImpl {
         base_url: &BaseUrl,
         html_metadata: &HtmlMetadata,
         readme_content: &Content,
-        backlinks_map: &BacklinksMap,
         site_nav: &SiteNav,
     ) -> ScrapsResult<()> {
-        self.about_render.run(
-            base_url,
-            html_metadata,
-            readme_content,
-            backlinks_map,
-            site_nav,
-        )
+        self.about_render
+            .run(base_url, html_metadata, readme_content, site_nav)
     }
 }
 
 impl HtmlScrapRenderer for BuildRendererImpl {
-    fn render_scrap(
-        &self,
-        base_url: &BaseUrl,
-        html_metadata: &HtmlMetadata,
-        scrap_detail: &ScrapDetail,
-        backlinks_map: &BacklinksMap,
-        scraps_by_key: &HashMap<ScrapKey, Scrap>,
-        site_nav: &SiteNav,
-    ) -> ScrapsResult<()> {
-        self.scrap_render.run(
-            base_url,
-            html_metadata,
-            scrap_detail,
-            backlinks_map,
-            scraps_by_key,
-            site_nav,
-        )
-    }
-}
-
-impl HtmlScrapsIndexRenderer for BuildRendererImpl {
-    fn render_scraps_index(
+    fn render_scraps(
         &self,
         base_url: &BaseUrl,
         html_metadata: &HtmlMetadata,
         scrap_details: &ScrapDetails,
         backlinks_map: &BacklinksMap,
+        scraps_by_key: &HashMap<ScrapKey, &Scrap>,
         site_nav: &SiteNav,
     ) -> ScrapsResult<()> {
-        self.scraps_index_render.run(
+        self.scrap_render.run(
             base_url,
             html_metadata,
             scrap_details,
             backlinks_map,
+            scraps_by_key,
             site_nav,
         )
     }
@@ -151,23 +137,21 @@ impl HtmlTagsIndexRenderer for BuildRendererImpl {
     }
 }
 
-impl HtmlTagRenderer for BuildRendererImpl {
-    fn render_tag(
-        &self,
-        base_url: &BaseUrl,
-        html_metadata: &HtmlMetadata,
-        tag: &Tag,
-        backlinks_map: &BacklinksMap,
-        site_nav: &SiteNav,
-    ) -> ScrapsResult<()> {
-        self.tag_render
-            .run(base_url, html_metadata, tag, backlinks_map, site_nav)
-    }
-}
-
 impl CssRenderer for BuildRendererImpl {
     fn render_css(&self, css_metadata: &CssMetadata) -> ScrapsResult<()> {
         self.css_render.render_main(css_metadata)
+    }
+}
+
+impl FontsRenderer for BuildRendererImpl {
+    fn render_fonts(&self) -> ScrapsResult<()> {
+        self.fonts_render.run()
+    }
+}
+
+impl JsRenderer for BuildRendererImpl {
+    fn render_js(&self) -> ScrapsResult<()> {
+        self.js_render.run()
     }
 }
 

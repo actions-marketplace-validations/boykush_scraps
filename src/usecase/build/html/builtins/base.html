@@ -3,6 +3,7 @@
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="color-scheme" content="{{ color_scheme }}">
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
         <!-- Page title -->
@@ -26,12 +27,8 @@
         {% if favicon %}
             <link rel="icon" type="image/png" href="{{ favicon }}" />
         {% endif %}
-        <!-- Rubik font -->
-        <link href="https://fonts.cdnfonts.com/css/rubik" rel="stylesheet">
-        <!-- Noto Sans JP font -->
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100;300;400;500;700;900&display=swap" rel="stylesheet">
+        <!-- Rubik and Noto Sans JP fonts -->
+        <link rel="stylesheet" href="{{ base_url }}fonts/fonts.css?v={{ scraps_version }}">
         <!-- Style sheet -->
         <link rel="stylesheet" href="{{ base_url }}main.css">
         {% block head %}
@@ -54,27 +51,18 @@
                     <input
                         type="search"
                         id="search-input"
-                        onkeyup="doSearch()"
-                        placeholder="Search by title..."
+                        oninput="doSearch()"
+                        placeholder="Search..."
                         autocomplete="off"
                         />
                     <ul id="search-results"></ul>
                 </div>
             {% endif %}
-            <nav class="views">
-                <p class="nav-label">views</p>
-                {% if view == "updated" %}<span class="item active">updated</span>{% else %}<a class="item" href="{{ base_url }}">updated</a>{% endif %}
-                {% if view == "backlinks" %}<span class="item active">backlinks</span>{% else %}<a class="item" href="{{ base_url }}backlinks/">backlinks</a>{% endif %}
-                {% if view == "scraps" %}<span class="item active">all scraps<span class="count">{{ scrap_count }}</span></span>{% else %}<a class="item" href="{{ base_url }}scraps/">all scraps<span class="count">{{ scrap_count }}</span></a>{% endif %}
-            </nav>
-            <nav class="tags">
-                <p class="nav-label">tags</p>
-                {% for tag in nav_tags | slice(end=5) %}
-                    <a class="item" href="{{ base_url }}tags/{{ tag.slug }}.html"><span class="tag-name"><span class="syntax">#[[</span>{{ tag.title }}<span class="syntax">]]</span></span><span class="count">{{ tag.backlinks_count }}</span></a>
+            <nav class="scopes" aria-label="Scopes">
+                {% for scope in nav_scopes %}
+                    {% if loop.index == 2 %}<p class="nav-label">tags</p>{% endif %}
+                    <a class="item{% if scope.depth > 0 %} nested{% endif %}" href="{{ base_url }}{{ scope.url_path }}" data-counts="{{ scope.counts | json_encode() }}"{% if scope.title %} title="{{ scope.title }}"{% endif %}{% if scope.active %} aria-current="page"{% endif %} style="--depth: {{ scope.depth }}">{% if scope.title %}<span class="tag-name"><span class="syntax">#[[</span>{{ scope.name }}<span class="syntax">]]</span></span>{% else %}<span class="scope-name">{{ scope.name }}</span>{% endif %}<span class="count">{{ scope.counts.total }}</span></a>
                 {% endfor %}
-                {% if nav_tags | length > 5 %}
-                    <a class="item more" href="{{ base_url }}tags/">+ {{ nav_tags | length - 5 }} more</a>
-                {% endif %}
             </nav>
             <p class="version">scraps v{{ scraps_version }}</p>
         </aside>
@@ -90,29 +78,40 @@
         </div>
         </div>
         <!-- Code syntax highlight -->
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/{{ cdn.highlightjs }}/highlight.min.js"></script>
+        <script src="{{ base_url }}js/highlight.min.js?v={{ scraps_version }}"></script>
         <script>hljs.highlightAll();</script>
         <!-- Mermaid -->
         <script type="module">
-            import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@{{ cdn.mermaid }}/+esm';
-            // A diagram carries its own colours, so it has to be told which
-            // scheme the page resolved to; left on the default it draws dark
-            // strokes onto the dark ground and the edges disappear.
-            const prefersDark = matchMedia('(prefers-color-scheme: dark)');
-            const isDark = () => {
-                const declared = getComputedStyle(document.documentElement).colorScheme;
-                return declared === 'dark' || (declared !== 'light' && prefersDark.matches);
-            };
-            const draw = () => {
-                mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' });
-                document.querySelectorAll('code.mermaid').forEach((node) => {
-                    node.textContent = node.dataset.source ??= node.textContent;
-                    node.removeAttribute('data-processed');
+            // Mermaid outweighs the rest of the page many times over, so only
+            // a page that draws a diagram fetches it. Its browser build is a
+            // classic script that defines a global, which import() cannot load.
+            if (document.querySelector('code.mermaid')) {
+                await new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = '{{ base_url }}js/mermaid.min.js?v={{ scraps_version }}';
+                    script.onload = resolve;
+                    script.onerror = reject;
+                    document.head.append(script);
                 });
-                mermaid.run({ querySelector: 'code.mermaid' });
-            };
-            draw();
-            prefersDark.addEventListener('change', draw);
+                // A diagram carries its own colours, so it has to be told which
+                // scheme the page resolved to; left on the default it draws dark
+                // strokes onto the dark ground and the edges disappear.
+                const prefersDark = matchMedia('(prefers-color-scheme: dark)');
+                const isDark = () => {
+                    const declared = getComputedStyle(document.documentElement).colorScheme;
+                    return declared === 'dark' || (declared !== 'light' && prefersDark.matches);
+                };
+                const draw = () => {
+                    mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' });
+                    document.querySelectorAll('code.mermaid').forEach((node) => {
+                        node.textContent = node.dataset.source ??= node.textContent;
+                        node.removeAttribute('data-processed');
+                    });
+                    mermaid.run({ querySelector: 'code.mermaid' });
+                };
+                draw();
+                prefersDark.addEventListener('change', draw);
+            }
         </script>
         {% if build_search_index == true %}
         <!-- For search scraps -->
@@ -123,18 +122,35 @@
             doSearch() handler below can call `new Fuse(...)`.
         -->
         <script type="module">
-            import Fuse from "https://cdn.jsdelivr.net/npm/fuse.js@{{ cdn.fusejs }}";
+            import Fuse from "{{ base_url }}js/fuse.min.js?v={{ scraps_version }}";
             window.Fuse = Fuse;
             fetch('{{ base_url }}search_index.json')
                 .then(response => response.json())
                 .then(data => {
-                    const fuseOptions = {
-                        minMatchCharLength: 3,
-                        keys: ["title"]
-                    };
-                    const fuse = new Fuse(data, fuseOptions);
+                    // The fields and weights of `scraps search`. A template of
+                    // the user's own may emit only some of the fields. Each list
+                    // is searched as one text: Fuse adds up every match, so many
+                    // headings would otherwise outrank a title.
+                    const list = (name, weight) => ({
+                        name, weight, getFn: scrap => [scrap[name] ?? []].flat().join("\n"),
+                    });
+                    const fuse = new Fuse(data, {
+                        threshold: 0.2, // one letter off per five
+                        ignoreLocation: true,
+                        ignoreFieldNorm: true, // the weights rank, not the length
+                        keys: [
+                            { name: "title", weight: 4 },
+                            { name: "key", weight: 4 },
+                            list("tags", 3),
+                            list("aliases", 3),
+                            list("headings", 2),
+                            { name: "description", weight: 1 },
+                        ],
+                    });
                     window.search = function (query, numResults) {
-                        return fuse.search(query).slice(0, numResults).map(result => [result.item.title, result.item.url]);
+                        // Every word has to match, in any field and any order.
+                        const words = query.split(/\s+/).filter(Boolean);
+                        return fuse.search({ $and: words }).slice(0, numResults).map(result => [result.item.title, result.item.url]);
                     };
                 })
         </script>

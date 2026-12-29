@@ -1,5 +1,8 @@
-use crate::input::file::read_scraps;
-use crate::mcp::json::scrap::{CodeBlockJson, HeadingJson};
+use crate::ir::loader;
+use crate::mcp::json::scrap::{
+    CodeBlockJson, GeneratedJson, HeadingJson, SourceJson, SupersededByJson, VerifiedJson,
+};
+use crate::mcp::scrap_target;
 use crate::usecase::scrap::get::usecase::GetScrapUsecase;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::ErrorCode;
@@ -7,37 +10,58 @@ use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::schemars::JsonSchema;
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer};
-use scraps_libs::markdown::query::{code_blocks, heading_slug, headings, section};
+use scraps_libs::markdown::query::{body, code_blocks, heading_slug, headings, section};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::path::Path;
 
+const FIELD_KEY: &str = "key";
 const FIELD_TITLE: &str = "title";
 const FIELD_CTX: &str = "ctx";
 const FIELD_BODY: &str = "body";
 const FIELD_HEADINGS: &str = "headings";
 const FIELD_CODE_BLOCKS: &str = "code_blocks";
+const FIELD_TYPE: &str = "type";
+const FIELD_DESCRIPTION: &str = "description";
+const FIELD_GENERATED: &str = "generated";
+const FIELD_VERIFIED: &str = "verified";
+const FIELD_SOURCES: &str = "sources";
+const FIELD_RESOURCE: &str = "resource";
+const FIELD_STATUS: &str = "status";
+const FIELD_SUPERSEDED_BY: &str = "superseded_by";
 
-const DEFAULT_FIELDS: &[&str] = &[FIELD_TITLE, FIELD_CTX, FIELD_BODY];
+const DEFAULT_FIELDS: &[&str] = &[FIELD_KEY, FIELD_TITLE, FIELD_CTX, FIELD_BODY];
 const ALLOWED_FIELDS: &[&str] = &[
+    FIELD_KEY,
     FIELD_TITLE,
     FIELD_CTX,
     FIELD_BODY,
     FIELD_HEADINGS,
     FIELD_CODE_BLOCKS,
+    FIELD_TYPE,
+    FIELD_DESCRIPTION,
+    FIELD_GENERATED,
+    FIELD_VERIFIED,
+    FIELD_SOURCES,
+    FIELD_RESOURCE,
+    FIELD_STATUS,
+    FIELD_SUPERSEDED_BY,
 ];
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct GetScrapRequest {
-    /// Title of the scrap to get
-    pub title: String,
-    /// Optional context if the scrap has one
+    /// Key of the scrap to get: its path under the wiki root without `.md`, e.g. "tables/orders". Pass the `key` of a result back.
+    pub key: Option<String>,
+    /// Still accepted in place of `key`: the scrap's file stem (not its frontmatter title).
+    pub title: Option<String>,
+    /// Still accepted with `title`: the context (folder path) of the scrap.
     pub ctx: Option<String>,
     /// Optional heading text. When set, body/headings/code_blocks are scoped to that section.
     pub heading: Option<String>,
-    /// Optional projection of fields to include. Defaults to ["title", "ctx", "body"].
-    /// Allowed: "title", "ctx", "body", "headings", "code_blocks".
+    /// Optional projection of fields to include. Defaults to ["key", "title", "ctx", "body"].
+    /// Allowed: "key", "title", "ctx", "body", "headings", "code_blocks", "type", "description",
+    /// "generated", "verified", "sources", "resource", "status", "superseded_by".
     pub fields: Option<Vec<String>>,
 }
 
@@ -81,7 +105,7 @@ pub async fn get_scrap(
     _context: RequestContext<RoleServer>,
     Parameters(request): Parameters<GetScrapRequest>,
 ) -> Result<CallToolResult, ErrorData> {
-    let scraps = read_scraps::to_all_scraps(scraps_dir, exclude_dirs).map_err(|e| {
+    let scraps = loader::load_scraps(scraps_dir, exclude_dirs).map_err(|e| {
         ErrorData::new(
             ErrorCode(-32003),
             format!("Failed to load scraps: {e}"),
@@ -91,36 +115,47 @@ pub async fn get_scrap(
 
     let usecase = GetScrapUsecase::new();
 
-    let title = scraps_libs::model::title::Title::from(request.title.as_str());
-    let ctx = request
-        .ctx
-        .as_ref()
-        .map(|c| scraps_libs::model::context::Ctx::from(c.as_str()));
+    let key = scrap_target::resolve(
+        request.key.as_deref(),
+        request.title.as_deref(),
+        request.ctx.as_deref(),
+    )?;
 
     let result = usecase
-        .execute(&scraps, &title, &ctx)
+        .execute(&scraps, &key)
         .map_err(|e| ErrorData::new(ErrorCode(-32004), format!("Get scrap failed: {e}"), None))?;
 
-    let body_text: &str = match request.heading.as_deref() {
+    // Structure is read from the scoped file text so its lines stay file
+    // lines; only the body drops the frontmatter block.
+    let scoped: &str = match request.heading.as_deref() {
         None => &result.md_text,
         Some(h) => section(&result.md_text, &heading_slug(h)).ok_or_else(|| {
             ErrorData::new(ErrorCode(-32004), format!("Heading not found: '{h}'"), None)
         })?,
     };
 
+    let body_text = body(scoped);
+
     let fields = resolve_fields(request.fields.as_deref())?;
 
     let mut out = Map::new();
     for field in fields {
         match field {
+            FIELD_KEY => {
+                out.insert(
+                    field.to_string(),
+                    Value::String(result.scrap.key.to_string()),
+                );
+            }
             FIELD_TITLE => {
-                out.insert(field.to_string(), Value::String(result.title.to_string()));
+                out.insert(field.to_string(), Value::String(result.scrap.title.clone()));
             }
             FIELD_CTX => {
                 out.insert(
                     field.to_string(),
                     result
-                        .ctx
+                        .scrap
+                        .ctx()
                         .as_ref()
                         .map(|c| Value::String(c.to_string()))
                         .unwrap_or(Value::Null),
@@ -130,7 +165,7 @@ pub async fn get_scrap(
                 out.insert(field.to_string(), Value::String(body_text.to_string()));
             }
             FIELD_HEADINGS => {
-                let v: Vec<HeadingJson> = headings(body_text).into_iter().map(Into::into).collect();
+                let v: Vec<HeadingJson> = headings(scoped).into_iter().map(Into::into).collect();
                 out.insert(
                     field.to_string(),
                     serde_json::to_value(v).map_err(|e| {
@@ -144,7 +179,96 @@ pub async fn get_scrap(
             }
             FIELD_CODE_BLOCKS => {
                 let v: Vec<CodeBlockJson> =
-                    code_blocks(body_text).into_iter().map(Into::into).collect();
+                    code_blocks(scoped).into_iter().map(Into::into).collect();
+                out.insert(
+                    field.to_string(),
+                    serde_json::to_value(v).map_err(|e| {
+                        ErrorData::new(
+                            ErrorCode(-32005),
+                            format!("JSON serialization failed: {e}"),
+                            None,
+                        )
+                    })?,
+                );
+            }
+            FIELD_TYPE => {
+                out.insert(
+                    field.to_string(),
+                    result
+                        .scrap_type
+                        .as_ref()
+                        .map(|t| Value::String(t.clone()))
+                        .unwrap_or(Value::Null),
+                );
+            }
+            FIELD_DESCRIPTION => {
+                out.insert(
+                    field.to_string(),
+                    result
+                        .description
+                        .as_ref()
+                        .map(|d| Value::String(d.clone()))
+                        .unwrap_or(Value::Null),
+                );
+            }
+            FIELD_GENERATED => {
+                let v = result.generated.as_ref().map(GeneratedJson::from);
+                out.insert(
+                    field.to_string(),
+                    serde_json::to_value(v).map_err(|e| {
+                        ErrorData::new(
+                            ErrorCode(-32005),
+                            format!("JSON serialization failed: {e}"),
+                            None,
+                        )
+                    })?,
+                );
+            }
+            FIELD_VERIFIED => {
+                let v = VerifiedJson::new(&result.verifications, result.trust_tier);
+                out.insert(
+                    field.to_string(),
+                    serde_json::to_value(v).map_err(|e| {
+                        ErrorData::new(
+                            ErrorCode(-32005),
+                            format!("JSON serialization failed: {e}"),
+                            None,
+                        )
+                    })?,
+                );
+            }
+            FIELD_RESOURCE => {
+                out.insert(
+                    field.to_string(),
+                    result
+                        .resource
+                        .clone()
+                        .map(Value::String)
+                        .unwrap_or(Value::Null),
+                );
+            }
+            FIELD_SOURCES => {
+                let sources: Vec<SourceJson> =
+                    result.sources.iter().map(SourceJson::from).collect();
+                out.insert(
+                    field.to_string(),
+                    serde_json::to_value(sources).map_err(|e| {
+                        ErrorData::new(
+                            ErrorCode(-32005),
+                            format!("JSON serialization failed: {e}"),
+                            None,
+                        )
+                    })?,
+                );
+            }
+            FIELD_STATUS => {
+                out.insert(
+                    field.to_string(),
+                    Value::String(result.status.as_str().to_string()),
+                );
+            }
+            FIELD_SUPERSEDED_BY => {
+                let v = result.superseded_by.as_ref().map(SupersededByJson::from);
                 out.insert(
                     field.to_string(),
                     serde_json::to_value(v).map_err(|e| {
@@ -162,7 +286,7 @@ pub async fn get_scrap(
     out.insert(
         "next".to_string(),
         Value::String(
-            "Traverse onward with lookup_scrap_links or lookup_scrap_backlinks {title, ctx}."
+            "Traverse onward with lookup_scrap_links or lookup_scrap_backlinks {key}, or see everything around this scrap in one call with lookup_scrap_neighborhood {key}."
                 .to_string(),
         ),
     );

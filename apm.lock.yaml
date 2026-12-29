@@ -1,0 +1,490 @@
+lockfile_version: '4'
+apm_version: 0.42.0
+manifest_targets:
+- claude
+- codex
+dependencies:
+- repo_url: boykush/adr
+  name: adr-remote-mcp
+  host: github.com
+  resolved_commit: 0ace14215204963afc46838a03502819e705c4c4
+  resolved_ref: 0ace14215204963afc46838a03502819e705c4c4
+  version: 0.1.0
+  virtual_path: plugins/adr-remote-mcp
+  is_virtual: true
+  package_type: skill_bundle
+  deployed_files:
+  - .agents/skills/ade-rule-dsl
+  - .agents/skills/ade-rule-dsl/SKILL.md
+  - .agents/skills/ade-rule-dsl/references/LICENSE
+  - .agents/skills/ade-rule-dsl/references/dsl-reference.md
+  - .agents/skills/adr-check
+  - .agents/skills/adr-check/SKILL.md
+  - .agents/skills/adr-review
+  - .agents/skills/adr-review/SKILL.md
+  - .claude/skills/ade-rule-dsl
+  - .claude/skills/ade-rule-dsl/SKILL.md
+  - .claude/skills/ade-rule-dsl/references/LICENSE
+  - .claude/skills/ade-rule-dsl/references/dsl-reference.md
+  - .claude/skills/adr-check
+  - .claude/skills/adr-check/SKILL.md
+  - .claude/skills/adr-review
+  - .claude/skills/adr-review/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/ade-rule-dsl/SKILL.md: sha256:77acc0d7a76a8504fe6f8e938386bae8e9894b9474ba1beac96eb88f4272ad6e
+    .agents/skills/ade-rule-dsl/references/LICENSE: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+    .agents/skills/ade-rule-dsl/references/dsl-reference.md: sha256:f1902a0e36446191ca0bdfe6542360c58ff3374e4285fec3a2c87f119ae42a84
+    .agents/skills/adr-check/SKILL.md: sha256:0a96dea6cda4f3dc8e3a570befa669a5d81e506960ad19e4b61325a5c409b26d
+    .agents/skills/adr-review/SKILL.md: sha256:7db35c60c4f6922baaf1118445ef6282dc4ed01454ea1ebab4ef6f358790eb67
+    .claude/skills/ade-rule-dsl/SKILL.md: sha256:77acc0d7a76a8504fe6f8e938386bae8e9894b9474ba1beac96eb88f4272ad6e
+    .claude/skills/ade-rule-dsl/references/LICENSE: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+    .claude/skills/ade-rule-dsl/references/dsl-reference.md: sha256:f1902a0e36446191ca0bdfe6542360c58ff3374e4285fec3a2c87f119ae42a84
+    .claude/skills/adr-check/SKILL.md: sha256:0a96dea6cda4f3dc8e3a570befa669a5d81e506960ad19e4b61325a5c409b26d
+    .claude/skills/adr-review/SKILL.md: sha256:7db35c60c4f6922baaf1118445ef6282dc4ed01454ea1ebab4ef6f358790eb67
+  content_hash: sha256:ebafa291bd69df9c545ba0f99d72c757c816cdfedf0ac778a97651d77f9b5595
+- repo_url: boykush/backstage-app
+  name: catalog-remote-mcp
+  host: github.com
+  resolved_commit: 1adbb05ff4a4eb493c89ba473bf2399f16bd3673
+  resolved_ref: 1adbb05ff4a4eb493c89ba473bf2399f16bd3673
+  version: 0.3.0
+  virtual_path: agent-plugins/catalog-remote-mcp
+  is_virtual: true
+  package_type: skill_bundle
+  deployed_files:
+  - .agents/skills/catalog-entity
+  - .agents/skills/catalog-entity/SKILL.md
+  - .claude/skills/catalog-entity
+  - .claude/skills/catalog-entity/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/catalog-entity/SKILL.md: sha256:e28a0684c8ba0f85d6c5480130fdfe9ff849ffe6d8aee5c9846e457f254e982f
+    .claude/skills/catalog-entity/SKILL.md: sha256:e28a0684c8ba0f85d6c5480130fdfe9ff849ffe6d8aee5c9846e457f254e982f
+  content_hash: sha256:f7e38e71d771fc441e5032511edde8b01eae2f221e2c73bee7012eb2cfcdea88
+- repo_url: boykush/infrastructure-as-code
+  name: jaeger-remote-mcp
+  host: github.com
+  resolved_commit: 5fbbbe6922fc6a98f06ff2a483a98c4f47ab1203
+  resolved_ref: 5fbbbe6922fc6a98f06ff2a483a98c4f47ab1203
+  version: 0.1.0
+  virtual_path: plugins/jaeger-remote-mcp
+  is_virtual: true
+  package_type: apm_package
+  content_hash: sha256:70da8035a27f3b9c684c980c0e08f6c1ac3ed1590a4c353f5f44bff6b5a2650f
+deployments:
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ade-rule-dsl
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ade-rule-dsl/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:77acc0d7a76a8504fe6f8e938386bae8e9894b9474ba1beac96eb88f4272ad6e
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ade-rule-dsl/references/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ade-rule-dsl/references/dsl-reference.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:f1902a0e36446191ca0bdfe6542360c58ff3374e4285fec3a2c87f119ae42a84
+- kind: project-relative
+  target: claude
+  value: .claude/skills/adr-check
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/adr-check/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:0a96dea6cda4f3dc8e3a570befa669a5d81e506960ad19e4b61325a5c409b26d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/adr-review
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/adr-review/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:7db35c60c4f6922baaf1118445ef6282dc4ed01454ea1ebab4ef6f358790eb67
+- kind: project-relative
+  target: claude
+  value: .claude/skills/catalog-entity
+  runtime: null
+  scope: project
+  owners:
+  - boykush/backstage-app/agent-plugins/catalog-remote-mcp
+  active_owner: boykush/backstage-app/agent-plugins/catalog-remote-mcp
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/catalog-entity/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/backstage-app/agent-plugins/catalog-remote-mcp
+  active_owner: boykush/backstage-app/agent-plugins/catalog-remote-mcp
+  content_hash: sha256:e28a0684c8ba0f85d6c5480130fdfe9ff849ffe6d8aee5c9846e457f254e982f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/doc-update
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/doc-update/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:3799d7b8ff782173d1a57d1ccb78c735170c80d057c893488fee0aa365c3cf8f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/dogfood
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/dogfood/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:7e1a37f217a5c573256e8540459b30db3403eee42797bdefce1731e1168deadf
+- kind: project-relative
+  target: claude
+  value: .claude/skills/release
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/release/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:9d1d5ebf890dfd1643caa7498191f764e691ebc77c6e7dbb6ee288103dc06378
+- kind: project-relative
+  target: codex
+  value: .agents/skills/ade-rule-dsl
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/ade-rule-dsl/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:77acc0d7a76a8504fe6f8e938386bae8e9894b9474ba1beac96eb88f4272ad6e
+- kind: project-relative
+  target: codex
+  value: .agents/skills/ade-rule-dsl/references/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+- kind: project-relative
+  target: codex
+  value: .agents/skills/ade-rule-dsl/references/dsl-reference.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:f1902a0e36446191ca0bdfe6542360c58ff3374e4285fec3a2c87f119ae42a84
+- kind: project-relative
+  target: codex
+  value: .agents/skills/adr-check
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/adr-check/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:0a96dea6cda4f3dc8e3a570befa669a5d81e506960ad19e4b61325a5c409b26d
+- kind: project-relative
+  target: codex
+  value: .agents/skills/adr-review
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/adr-review/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/adr/plugins/adr-remote-mcp
+  active_owner: boykush/adr/plugins/adr-remote-mcp
+  content_hash: sha256:7db35c60c4f6922baaf1118445ef6282dc4ed01454ea1ebab4ef6f358790eb67
+- kind: project-relative
+  target: codex
+  value: .agents/skills/catalog-entity
+  runtime: null
+  scope: project
+  owners:
+  - boykush/backstage-app/agent-plugins/catalog-remote-mcp
+  active_owner: boykush/backstage-app/agent-plugins/catalog-remote-mcp
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/catalog-entity/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - boykush/backstage-app/agent-plugins/catalog-remote-mcp
+  active_owner: boykush/backstage-app/agent-plugins/catalog-remote-mcp
+  content_hash: sha256:e28a0684c8ba0f85d6c5480130fdfe9ff849ffe6d8aee5c9846e457f254e982f
+- kind: project-relative
+  target: codex
+  value: .agents/skills/doc-update
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/doc-update/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:3799d7b8ff782173d1a57d1ccb78c735170c80d057c893488fee0aa365c3cf8f
+- kind: project-relative
+  target: codex
+  value: .agents/skills/dogfood
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/dogfood/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:7e1a37f217a5c573256e8540459b30db3403eee42797bdefce1731e1168deadf
+- kind: project-relative
+  target: codex
+  value: .agents/skills/release
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/release/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:9d1d5ebf890dfd1643caa7498191f764e691ebc77c6e7dbb6ee288103dc06378
+- kind: uri
+  target: lsp
+  value: rust-analyzer
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: uri
+  target: mcp
+  value: adr
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:36d4a09e8e98d7a75c71da8206656d657790a8010d2fb438a0a82704401e261b
+- kind: uri
+  target: mcp
+  value: catalog
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:73bd04c523479d4b954cc515a75714d793fa7279ee7857f264a2aa02fddc07ce
+- kind: uri
+  target: mcp
+  value: jaeger
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:dcb5333477f4e04151b8e1cfe28a1c3685672fba1fa78ca9072b9dbbd202bdfc
+- kind: uri
+  target: mcp
+  value: adr
+  runtime: codex
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:4655cb687e1b480b14cf69b0be0373c9e292e507557b14df20c77fd4e32651bf
+- kind: uri
+  target: mcp
+  value: catalog
+  runtime: codex
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:08ee15db46ac49b98840a61b38f17a3c708c439be679b12d12cac347e8120581
+- kind: uri
+  target: mcp
+  value: jaeger
+  runtime: codex
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:3c33fa4ae634afe29948d7b037625a7b8a2f638651b5f34da659203a4514880a
+mcp_servers:
+- adr
+- catalog
+- jaeger
+mcp_configs:
+  adr:
+    name: adr
+    transport: http
+    registry: false
+    url: https://adr-mcp.boykush.com/mcp
+  catalog:
+    name: catalog
+    transport: http
+    registry: false
+    url: https://catalog-mcp.boykush.com/mcp
+  jaeger:
+    name: jaeger
+    transport: http
+    registry: false
+    url: https://jaeger-mcp.boykush.com/mcp
+mcp_target_servers:
+  claude:
+  - adr
+  - catalog
+  - jaeger
+  codex:
+  - adr
+  - catalog
+  - jaeger
+mcp_config_provenance:
+  adr: adr-remote-mcp
+  catalog: catalog-remote-mcp
+  jaeger: jaeger-remote-mcp
+lsp_servers:
+- rust-analyzer
+lsp_configs:
+  rust-analyzer:
+    name: rust-analyzer
+    command: rust-analyzer
+    extensionToLanguage:
+      .rs: rust
+lsp_target_servers:
+  claude:
+  - rust-analyzer
+lsp_config_provenance:
+  rust-analyzer: project:.
+local_deployed_files:
+- .agents/skills/doc-update
+- .agents/skills/doc-update/SKILL.md
+- .agents/skills/dogfood
+- .agents/skills/dogfood/SKILL.md
+- .agents/skills/release
+- .agents/skills/release/SKILL.md
+- .claude/skills/doc-update
+- .claude/skills/doc-update/SKILL.md
+- .claude/skills/dogfood
+- .claude/skills/dogfood/SKILL.md
+- .claude/skills/release
+- .claude/skills/release/SKILL.md
+local_deployed_file_hashes:
+  .agents/skills/doc-update/SKILL.md: sha256:3799d7b8ff782173d1a57d1ccb78c735170c80d057c893488fee0aa365c3cf8f
+  .agents/skills/dogfood/SKILL.md: sha256:7e1a37f217a5c573256e8540459b30db3403eee42797bdefce1731e1168deadf
+  .agents/skills/release/SKILL.md: sha256:9d1d5ebf890dfd1643caa7498191f764e691ebc77c6e7dbb6ee288103dc06378
+  .claude/skills/doc-update/SKILL.md: sha256:3799d7b8ff782173d1a57d1ccb78c735170c80d057c893488fee0aa365c3cf8f
+  .claude/skills/dogfood/SKILL.md: sha256:7e1a37f217a5c573256e8540459b30db3403eee42797bdefce1731e1168deadf
+  .claude/skills/release/SKILL.md: sha256:9d1d5ebf890dfd1643caa7498191f764e691ebc77c6e7dbb6ee288103dc06378

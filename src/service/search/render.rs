@@ -1,7 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::error::ScrapsResult;
-use crate::service::tera_render::{render_to_file, resolve_template, user_template_glob};
+use crate::service::tera_render::{RenderOutput, resolve_template, user_template_glob};
 use scraps_libs::model::base_url::BaseUrl;
 use scraps_libs::model::scrap::Scrap;
 use tera::Tera;
@@ -11,16 +11,16 @@ use super::serde::search_index_scraps::SearchIndexScrapsTera;
 
 pub struct SearchIndexRender {
     tera: Tera,
-    output_dir_path: PathBuf,
+    output: RenderOutput,
 }
 
 impl SearchIndexRender {
-    pub fn new(static_dir_path: &Path, output_dir_path: &Path) -> ScrapsResult<SearchIndexRender> {
+    pub fn new(static_dir_path: &Path, output: &RenderOutput) -> ScrapsResult<SearchIndexRender> {
         let tera = search_index_tera::tera(&user_template_glob(static_dir_path, "*.json"))?;
 
         Ok(SearchIndexRender {
             tera,
-            output_dir_path: output_dir_path.to_path_buf(),
+            output: output.clone(),
         })
     }
 
@@ -33,14 +33,14 @@ impl SearchIndexRender {
             "search_index.json",
             "__builtins/search_index.json",
         );
-        let file_path = self.output_dir_path.join("search_index.json");
-        render_to_file(&self.tera, template_name, &context, &file_path)
+        self.output
+            .render(&self.tera, template_name, &context, "search_index.json")
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::test_fixtures::{temp_scrap_project, TempScrapProject};
+    use crate::test_fixtures::{TempScrapProject, temp_scrap_project};
     use rstest::rstest;
     use std::fs;
     use url::Url;
@@ -53,7 +53,7 @@ mod tests {
         // Add static search_index.json template
         project.add_static_file(
             "search_index.json",
-            b"[{% for scrap in scraps %}{ \"title\": \"{{ scrap.link_title }}\", \"url\": \"{{ base_url}}scraps/{{ scrap.file_stem }}.html\" }{% if not loop.last %},{% endif %}{% endfor %}]"
+            b"[{% for scrap in scraps %}{ \"title\": \"{{ scrap.link_title }}\", \"url\": \"{{ base_url }}{{ scrap.url_path }}\" }{% if not loop.last %},{% endif %}{% endfor %}]"
         );
 
         let base_url = BaseUrl::new(Url::parse("http://localhost:1112/").unwrap()).unwrap();
@@ -63,13 +63,18 @@ mod tests {
         let sc2 = Scrap::new("scrap2", &Some("Context".into()), "## header2");
         let scraps = vec![sc1, sc2];
 
-        let render = SearchIndexRender::new(&project.static_dir, &project.output_dir).unwrap();
+        let render = SearchIndexRender::new(
+            &project.static_dir,
+            &RenderOutput::Dir(project.output_dir.clone()),
+        )
+        .unwrap();
         render.run(&base_url, &scraps).unwrap();
 
         let result = fs::read_to_string(project.output_path("search_index.json")).unwrap();
         assert_eq!(
             result,
-            "[{ \"title\": \"scrap1\", \"url\": \"http://localhost:1112/scraps/scrap1.html\" },{ \"title\": \"Context/scrap2\", \"url\": \"http://localhost:1112/scraps/context/scrap2.html\" }]");
+            "[{ \"title\": \"scrap1\", \"url\": \"http://localhost:1112/scraps/scrap1.html\" },{ \"title\": \"Context/scrap2\", \"url\": \"http://localhost:1112/scraps/Context/scrap2.html\" }]"
+        );
     }
 
     #[rstest]
@@ -82,7 +87,11 @@ mod tests {
             Scrap::new("quote\"in title", &None, "# header3"),
         ];
 
-        let render = SearchIndexRender::new(&project.static_dir, &project.output_dir).unwrap();
+        let render = SearchIndexRender::new(
+            &project.static_dir,
+            &RenderOutput::Dir(project.output_dir.clone()),
+        )
+        .unwrap();
         render.run(&base_url, &scraps).unwrap();
 
         let result = fs::read_to_string(project.output_path("search_index.json")).unwrap();
@@ -98,8 +107,51 @@ mod tests {
         assert_eq!(entries[1]["title"], "Context/scrap2");
         assert_eq!(
             entries[1]["url"],
-            "http://localhost:1112/scraps/context/scrap2.html"
+            "http://localhost:1112/scraps/Context/scrap2.html"
         );
         assert_eq!(entries[2]["title"], "quote\"in title");
+    }
+
+    #[rstest]
+    fn it_run_builtin_emits_only_the_fields_a_scrap_has(
+        #[from(temp_scrap_project)] project: TempScrapProject,
+    ) {
+        let base_url = BaseUrl::new(Url::parse("http://localhost:1112/").unwrap()).unwrap();
+        let scraps = vec![
+            Scrap::new(
+                "orders",
+                &Some("tables".into()),
+                "---\ntitle: Customer Orders\ndescription: One \"row\" per order.\n---\n\n#[[Sales]]\n\n## Columns\n",
+            ),
+            Scrap::new("glossary", &None, "[[tables/orders|purchases]]"),
+        ];
+
+        let render = SearchIndexRender::new(
+            &project.static_dir,
+            &RenderOutput::Dir(project.output_dir.clone()),
+        )
+        .unwrap();
+        render.run(&base_url, &scraps).unwrap();
+
+        let result = fs::read_to_string(project.output_path("search_index.json")).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(
+            parsed,
+            serde_json::json!([
+                {
+                    "title": "tables/Customer Orders",
+                    "url": "http://localhost:1112/scraps/tables/orders.html",
+                    "key": "tables/orders",
+                    "tags": ["Sales"],
+                    "aliases": ["purchases"],
+                    "headings": ["Columns"],
+                    "description": "One \"row\" per order."
+                },
+                {
+                    "title": "glossary",
+                    "url": "http://localhost:1112/scraps/glossary.html"
+                }
+            ])
+        );
     }
 }

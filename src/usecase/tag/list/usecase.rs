@@ -9,7 +9,7 @@ impl ListTagUsecase {
     pub fn new() -> ListTagUsecase {
         ListTagUsecase
     }
-    pub fn execute(&self, scraps: &[Scrap]) -> ScrapsResult<(Tags, BacklinksMap)> {
+    pub fn execute<'a>(&self, scraps: &'a [Scrap]) -> ScrapsResult<(Tags, BacklinksMap<'a>)> {
         let tags = Tags::new(scraps);
         let backlinks_map = BacklinksMap::new(scraps);
 
@@ -53,27 +53,27 @@ mod tests {
         assert_eq!(
             backlinks_map
                 .get_tag(&tag1)
-                .into_iter()
-                .map(|s| s.title().clone())
+                .iter()
+                .map(|s| s.stem().clone())
                 .sorted_by_key(|t| t.to_string())
                 .collect_vec(),
-            vec![scrap1.title().clone(), scrap2.title().clone()]
+            vec![scrap1.stem().clone(), scrap2.stem().clone()]
         );
         assert_eq!(
             backlinks_map
                 .get_tag(&tag2)
-                .into_iter()
-                .map(|s| s.title().clone())
+                .iter()
+                .map(|s| s.stem().clone())
                 .collect_vec(),
-            vec![scrap1.title().clone()]
+            vec![scrap1.stem().clone()]
         );
         assert_eq!(
             backlinks_map
                 .get_tag(&tag3)
-                .into_iter()
-                .map(|s| s.title().clone())
+                .iter()
+                .map(|s| s.stem().clone())
                 .collect_vec(),
-            vec![scrap2.title().clone()]
+            vec![scrap2.stem().clone()]
         );
     }
 }

@@ -1,3 +1,8 @@
+---
+type: Explanation
+description: Scraps compiles wiki-linked Markdown into a static site for readers and JSON for agents.
+---
+
 #[[Notation/Wiki-link]] #[[Emit/Static Site]] #[[Emit/CLI JSON]]
 
 ![Scraps Logo](https://github.com/boykush/scraps/raw/main/assets/logo_opacity.png?raw=true)
@@ -19,8 +24,11 @@ syntax clear meaning:
 - `#[[tag]]` marks a tag
 - `[[name#heading]]` references a heading inside another scrap
 - `![[embed]]` embeds content from another scrap
-- folders provide context, so `DDD/Service.md` and `Kubernetes/Service.md` are
-  different scraps
+- a scrap's key is its path without `.md`, so `DDD/Service.md` and
+  `Kubernetes/Service.md` are different scraps, linked as `[[DDD/Service]]`
+  and `[[Kubernetes/Service]]`
+- YAML frontmatter is optional; when present, its `title`, `tags`, `type` and
+  `description` are read ([[Reference/Frontmatter]])
 
 Because these are typed, Scraps can lint broken references, render navigation,
 and expose structured documentation data to other tools. See
@@ -46,6 +54,8 @@ Scraps focuses on two outputs:
 
 The static site is one important output, but the core artifact is structured
 documentation data that preserves links, tags, headings, tasks, and context.
+That artifact is kept on disk as the [[Reference/IR]]: every command reads
+the wiki through it, and a source that has not changed is never parsed twice.
 
 ## CLI-first for agents
 
@@ -53,10 +63,10 @@ Any assistant that can run shell commands can query Scraps directly:
 
 ```bash
 ❯ scraps search "release checklist" --json
-❯ scraps get "Configuration" --json
-❯ scraps get "Configuration" --heading "Profiles" --json body
-❯ scraps links "Configuration" --json
-❯ scraps backlinks "Configuration" --json
+❯ scraps get "Reference/Configuration" --json
+❯ scraps get "Reference/Configuration" --heading "Profiles" --json body
+❯ scraps links "Reference/Configuration" --json
+❯ scraps backlinks "Reference/Configuration" --json
 ❯ scraps todo --status all --json
 ```
 

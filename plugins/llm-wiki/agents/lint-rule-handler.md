@@ -22,6 +22,10 @@ Pick the smallest rule set that serves the stated purpose.
 | "audit graph isolation" (orphans + dead-ends) | `lonely`, `dead-end` |
 | "trim graph noise" / "link 重複" | `overlinking` |
 | "find stale scraps" / "更新ない scrap" | `stale-by-git` |
+| "find scraps a wiki-link cannot reach" / "リンクできない scrap" | `unlinkable-key` |
+| "check the wiki ports to Windows / other filesystems" | `unportable-key` |
+| "point sources at the pages we have" / "出典をページに置き換えて" | `source-has-page` |
+| "link the pages that mention X" / "未リンクの言及" | `unlinked-mention` |
 | "wiki health 全般" (vague) | ask for narrowing first |
 
 Reject requests like "run all default rules" without a stated purpose.
@@ -33,10 +37,14 @@ Reject requests like "run all default rules" without a stated purpose.
 | `broken-link` | mechanical | search for likely target, propose Edit, apply on confirm |
 | `broken-heading-ref` | mechanical | check valid headings on target, propose Edit |
 | `self-link` | mechanical | remove the self-reference |
+| `source-has-page` | mechanical | replace the `sources` URL with the path the warning names |
 | `dead-end` | judgment | read the scrap, report whether it is a natural atom or genuinely incomplete |
 | `lonely` | judgment | read the scrap, report whether it is a natural root/source note or an orphan that should be linked |
 | `overlinking` | judgment | report which repetitions are structural emphasis vs. noise (graph dedupes; this is about HTML readability) |
+| `unlinkable-key` | judgment | report the file and why `[[ ]]` cannot reach it; renaming is the user's call |
+| `unportable-key` | judgment | report the file and what does not port; renaming is the user's call |
 | `stale-by-git` | informational | list stale scraps with last-modified dates |
+| `unlinked-mention` | judgment | read each mention in context; propose a link only where the text means that scrap, not part of a longer term |
 
 ## Workflow
 
@@ -56,25 +64,27 @@ Reject requests like "run all default rules" without a stated purpose.
 
 4. **Branch per rule type**
 
-### Mechanical rules (broken-link, broken-heading-ref, self-link)
+### Mechanical rules (broken-link, broken-heading-ref, self-link, source-has-page)
 
 For each violation:
 - Identify the likely fix
-  - `broken-link`: search for the closest title via `scraps search --json`
-  - `broken-heading-ref`: read target headings with `scraps get <title> --json headings`, then choose the closest valid heading
+  - `broken-link`: search for the closest scrap via `scraps search --json` and link its `key`
+  - `broken-heading-ref`: read target headings with `scraps get <key> --json headings`, then choose the closest valid heading
   - `self-link`: remove the link
+  - `source-has-page`: set the entry's `resource` to the `/<key>.md` path the warning names
 - Propose the Edit
 - Apply on user confirmation (or directly when invoked from a trusted skill context)
 - Re-run the same rule to verify the fix
 
-### Judgment rules (dead-end, lonely, overlinking)
+### Judgment rules (dead-end, lonely, overlinking, unlinkable-key, unportable-key)
 
 For each violation:
-- Read the offending scrap via `scraps get <title> [--ctx <ctx>] --json`
+- Read the offending scrap via `scraps get <key> --json`
 - Interpret against purpose:
   - `dead-end` → atomic definition (signal: keep) vs. genuinely incomplete (signal: extend)
   - `lonely` → natural root/source note (signal: accept) vs. orphan (signal: link from a related scrap)
   - `overlinking` → structural emphasis (signal: keep) vs. visual noise (signal: trim duplicates)
+  - `unlinkable-key` / `unportable-key` → the warning is about the file's path, not its body; never rename a file yourself, since every link to it would have to follow. Until it is renamed, an unlinkable scrap is reached with a Markdown link to its file
 - Report findings; do not auto-fix
 - Suggest concrete next actions where appropriate
 
@@ -101,7 +111,7 @@ For each violation:
 ## CLI used
 
 - `scraps lint --rule <rule> [--rule <rule> ...]`
-- `scraps get <title> [--ctx <ctx>] [--heading <heading>] --json [fields]`
+- `scraps get <key> [--heading <heading>] --json [fields]` (`<key>` is the scrap's path without `.md`, as results return it; `<name> --ctx <ctx>` is still accepted)
 - `scraps search <query> --json` (for `broken-link` replacement candidates)
 
 Full command details: `scraps <cmd> --help`.

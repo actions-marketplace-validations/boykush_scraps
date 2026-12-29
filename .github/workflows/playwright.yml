@@ -8,7 +8,7 @@ on:
       - 'CONTRIBUTING.md'
       - 'LICENSE.md'
       - 'README.md'
-      - 'CLAUDE.md'
+      - 'AGENTS.md'
 
 permissions:
   contents: read
@@ -24,11 +24,11 @@ jobs:
       with:
         persist-credentials: false
     - name: Setup mise (install rust)
-      uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
       with:
         cache: false
         install_args: "rust"
-    - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
     # Built from this checkout, so the suite renders the PR's templates and CSS
     # instead of a released binary's. Ahead of the browser install so a compile
     # error fails fast, and outside Playwright's webServer command, whose 30s
@@ -36,22 +36,22 @@ jobs:
     - name: Build scraps
       run: cargo build --release
     - name: Setup Node.js
-      uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
       with:
         working_directory: ./tests/e2e
-        install_args: "node"
+        install_args: "node pnpm"
     - name: Install dependencies
       working-directory: ./tests/e2e
-      run: npm ci
+      run: pnpm install --frozen-lockfile
     - name: Install Playwright Browsers
       working-directory: ./tests/e2e
-      run: npx playwright install --with-deps
+      run: pnpm exec playwright install --with-deps
     - name: Run Playwright tests
       working-directory: ./tests/e2e
-      run: npx playwright test
+      run: pnpm exec playwright test
 
 env:
-  # rust and node are installed explicitly by the mise-action steps above; stop
+  # rust, node and pnpm are installed explicitly by the mise-action steps above; stop
   # the shims from also pulling in the rest of mise.toml (hk, pkl,
   # cargo-llvm-cov, cargo-deny), which this job never runs.
   MISE_AUTO_INSTALL: "false"

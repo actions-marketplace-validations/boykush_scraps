@@ -1,11 +1,14 @@
 pub mod backlinks;
 pub mod build;
+pub mod check;
 pub mod get;
 pub mod init;
 pub mod links;
 pub mod lint;
 pub mod mcp;
+pub mod scrap_type;
 pub mod search;
 pub mod serve;
 pub mod tag;
 pub mod todo;
+pub mod verified;

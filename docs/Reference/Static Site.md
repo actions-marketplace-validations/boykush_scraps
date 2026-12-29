@@ -1,3 +1,7 @@
+---
+type: Reference
+---
+
 #[[Emit/Static Site]]
 
 The static site is one of the emit targets Scraps compiles to. The other
@@ -26,6 +30,14 @@ fully supported.
 
 ![[Reference/Static Site/Color Scheme]]
 
+## [[Reference/Static Site/Neighbourhood Graph|Neighbourhood graph]]
+
+![[Reference/Static Site/Neighbourhood Graph]]
+
+## [[Reference/Static Site/Sources|Sources]]
+
+![[Reference/Static Site/Sources]]
+
 ## [[Reference/Static Site/Tag Pages|Tag pages]]
 
 ![[Reference/Static Site/Tag Pages]]
@@ -33,6 +45,10 @@ fully supported.
 ## [[Reference/Static Site/Sort and Pagination|Sort and pagination]]
 
 ![[Reference/Static Site/Sort and Pagination]]
+
+## [[Reference/Static Site/Type Filter|Type filter]]
+
+![[Reference/Static Site/Type Filter]]
 
 ## Configuration schema
 

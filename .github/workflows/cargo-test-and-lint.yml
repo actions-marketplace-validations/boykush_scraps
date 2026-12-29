@@ -6,22 +6,15 @@ on:
     paths-ignore:
       - 'scraps/**'
       - 'assets/**'
-      - '.github/workflows/claude-review-from-author.yml'
       - 'CONTRIBUTING.md'
       - 'LICENSE.md'
       - 'README.md'
-      - 'CLAUDE.md'
+      - 'AGENTS.md'
   # No base-branch filter: stacked PRs target another feature branch and
-  # still need the same gate as a PR into main.
+  # still need the same gate as a PR into main. No paths filter either,
+  # unlike push: `build` is a required check on main, so a PR touching only
+  # ignored paths would wait forever for a run that never starts.
   pull_request:
-    paths-ignore:
-      - 'scraps/**'
-      - 'assets/**'
-      - '.github/workflows/claude-review-from-author.yml'
-      - 'CONTRIBUTING.md'
-      - 'LICENSE.md'
-      - 'README.md'
-      - 'CLAUDE.md'
 
 env:
   CARGO_TERM_COLOR: always
@@ -43,11 +36,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+    - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
       with:
         cache: false
         install_args: "rust"
-    - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
     - name: Run quality checks
       run: mise run cargo:quality
       # Runs cargo:test, cargo:fmt, cargo:clippy
@@ -60,7 +53,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+    - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
       with:
         cache: true
         install_args: "rust cargo:cargo-deny"

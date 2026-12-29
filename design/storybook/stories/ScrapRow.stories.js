@@ -3,7 +3,7 @@
 // deliberately: the templates are Tera, rendered by the Rust binary, so there
 // is no way to mount them here. Change one, change the other.
 
-const row = ({ title, ctx, summary, refs = 2, backlinks = 3, date = '2026-08-28', thumbnail }) => `
+const row = ({ title, ctx, type, status, summary, refs = 2, backlinks = 3, date = '2026-08-28', thumbnail }) => `
   <li class="item">
     <a class="row" href="#">
       ${thumbnail ? `<img class="thumbnail" alt="" src="${thumbnail}" />` : ''}
@@ -11,6 +11,8 @@ const row = ({ title, ctx, summary, refs = 2, backlinks = 3, date = '2026-08-28'
         <span class="head">
           <span class="title">${title}</span>
           ${ctx ? `<span class="ctx">${ctx}</span>` : ''}
+          ${type ? `<span class="type">${type}</span>` : ''}
+          ${status ? `<span class="status">${status}</span>` : ''}
         </span>
         ${summary ? `<span class="summary">${summary}</span>` : ''}
       </span>
@@ -62,6 +64,21 @@ export const WithoutNamespace = {
         summary: 'Install, create a wiki, compile it, then query the same source from a shell.',
         refs: 6,
         backlinks: 3,
+      },
+    ]),
+};
+
+export const Deprecated = {
+  render: () =>
+    list([
+      {
+        title: 'Cursor',
+        ctx: 'Tools',
+        type: 'Tool',
+        status: 'deprecated',
+        summary: 'Kept for the links that point here; no longer followed.',
+        refs: 0,
+        backlinks: 1,
       },
     ]),
 };

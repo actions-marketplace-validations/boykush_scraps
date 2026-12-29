@@ -36,8 +36,8 @@ Implements Karpathy's *Ingest* primitive for Scraps: read a source, draft a new 
 2. **Research existing wiki state**
    - `scraps search "<keyword>" --json` to find related scraps
    - `scraps tag list --json` to find relevant tags
-   - Read 3–8 of the most related scraps via `scraps get "<title>" --json`
-   - Use `scraps get "<title>" --json headings` first when only the outline is needed
+   - Read 3–8 of the most related scraps by passing each hit's `key` back: `scraps get "<key>" --json`
+   - Use `scraps get "<key>" --json headings` first when only the outline is needed
 
 3. **Decide title and ctx**
    - Pick a clear, atomic title
@@ -56,20 +56,22 @@ Implements Karpathy's *Ingest* primitive for Scraps: read a source, draft a new 
    - Plain Markdown with `[[link]]` for references and `#[[tag]]` for tags
    - **Link vs tag**: reference a scrap with `[[Title]]`, never `#[[Tag]]` (tags are only existing categories from step 2). A `[[Title]]` must resolve to a real scrap — a concept that *should* exist but doesn't yet stays **plain text**, since an unresolved `[[Title]]` is a broken link (step 7), not a forward reference.
    - **Link direction & fidelity (outbound)**: links flow concrete → abstract — a concrete scrap links out to the abstractions it depends on; the reverse is the anti-pattern (concrete scraps link IN instead, step 6), and siblings link only on a direct, asymmetric relation. From a source, add only what it attests — never a concrete entity it doesn't name (a CVE, product, person), though an abstraction it genuinely instantiates is fine.
-   - Include source autolink if URL: `<https://...>`
-   - Stay within max-lines
+   - Record a source URL in the frontmatter `sources` (`- resource: <URL>`), not as a body autolink; step 7 asks for the path instead when the wiki already has a page for that source
+   - Write a frontmatter `description`: one plain sentence, in the scrap's language and without `[[links]]`, telling a reader whether to open it. `scraps search` matches it but reads no body text beyond headings, so prefer the terms a reader would search by that the title lacks. Quote the value when it contains `: ` or ` #`
+   - Stay within max-lines (the frontmatter does not count)
 
 6. **Cross-link inbound mentions** (Karpathy's "update related entity and concept pages")
-   - Existing scraps that already name the new title in plain text should link IN to it. This is the reverse of step 5's outbound links — here you edit the *existing* scraps. Discover candidates with Grep, judge each in context, then convert.
-   - **Discover (Grep, high recall)**: now that the title is fixed (step 3), `Grep` the wiki for the literal title across `*.md`, with surrounding context. `scraps search` is fuzzy over title+body and returns no match location, so it misses and mislocates mentions — do not use it for discovery.
-   - **Judge each hit (review, high precision)**: Grep is a substring match, so review every hit in context and keep only a *standalone-term* occurrence of the title. Skip a hit that is merely part of a longer term — title `GitHub` inside `GitHub App` / `GitHub Actions`, or title `状態` inside `状態管理` (Japanese has no word boundaries, so context judgement is mandatory, not a regex `\b`). If that longer term is itself a scrap or should be one, leave it intact rather than splitting it.
-   - **Convert**: turn each surviving plain-text mention into `[[new title]]` (use `[[new title|surface form]]` for an inflected or aliased form). Skip occurrences already inside `[[...]]`/`#[[...]]` and skip the new scrap's own file. Do not invent mentions Grep did not find.
+   - Existing scraps that already name the new title in plain text should link IN to it. This is the reverse of step 5's outbound links — here you edit the *existing* scraps. Take the candidates from lint, judge each in context, then convert.
+   - **Discover**: now that the title is fixed (step 3), run `scraps lint --rule unlinked-mention` and keep the warnings that end in `[[<key>]]`, the new scrap's key. Each names a scrap that writes the title without linking it, at the line shown. Which text counts as a mention is the rule's to decide; do not search the wiki yourself.
+   - **Judge each hit (review, high precision)**: a title in a script without spaces between words is reported wherever it is written, so review every hit in context and keep only a *standalone-term* occurrence of the title. Skip a hit that is merely part of a longer term — title `GitHub` inside `GitHub App` / `GitHub Actions`, or title `状態` inside `状態管理` (Japanese has no word boundaries, so context judgement is mandatory, not a regex `\b`). If that longer term is itself a scrap or should be one, leave it intact rather than splitting it.
+   - **Convert**: turn each surviving plain-text mention into `[[new title]]` (use `[[new title|surface form]]` for an inflected or aliased form). Do not invent mentions lint did not report.
    - Cover **every** scrap that survives review — do not stop at the first one or two.
    - Backlinks are auto-computed by Scraps; explicit reverse links are redundant
 
 7. **Post-write sanity check**
    - **Tag check**: list every `#[[tag]]` you wrote and confirm each already appeared in the `scraps tag list --json` from step 2. A tag that was not in that list was almost certainly meant to be a `[[link]]` — convert it. Add a genuinely new tag only when you deliberately intend a new cross-cutting category. (Broken-link lint cannot catch this: a stray tag is valid syntax, it just creates a single-use tag.)
-   - `scraps lint --rule broken-link` (purpose: confirm the new scrap introduced no broken references)
+   - `scraps lint --rule broken-link --rule source-has-page` (purpose: confirm the new scrap introduced no broken references, and that a source with its own page is named by that page's `/<key>.md` path)
+   - `scraps get "<key>" --json description` (purpose: confirm the description was read; a value of the wrong shape is dropped without a warning)
    - For non-trivial violations, hand off to the `lint-rule-handler` agent
 
 ## Wiki-link syntax
@@ -88,7 +90,7 @@ Implements Karpathy's *Ingest* primitive for Scraps: read a source, draft a new 
 ## CLI used
 
 - `scraps search <query> --json`
-- `scraps get <title> [--ctx <ctx>] [--heading <heading>] --json [fields]`
+- `scraps get <key> [--heading <heading>] --json [fields]` (`<key>` is the scrap's path without `.md`, as results return it; `<name> --ctx <ctx>` is still accepted)
 - `scraps tag list --json`
 - `scraps tag backlinks <tag> --json`
 - `scraps lint --rule <rule>`

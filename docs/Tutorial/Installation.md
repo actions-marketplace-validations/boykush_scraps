@@ -1,3 +1,8 @@
+---
+type: Tutorial
+description: Install the Scraps CLI with Homebrew, Cargo or a prebuilt binary.
+---
+
 #[[CLI]]
 
 After installing, see [[Tutorial/Getting Started]] for the basic flow.

@@ -7,22 +7,28 @@ use comfy_table::{Cell, Table};
 use serde::{Deserialize, Serialize};
 
 use crate::cli::config::scrap_config::ScrapConfig;
-use crate::cli::json::scrap::ScrapKeyJson;
+use crate::cli::json::scrap::{LinkKindJson, ScrapRefJson};
 use crate::cli::path_resolver::PathResolver;
+use crate::cli::scrap_arg::scrap_key;
 use crate::error::ScrapsResult;
-use crate::input::file::read_scraps;
+use crate::ir::loader;
 use crate::usecase::scrap::lookup_backlinks::usecase::LookupScrapBacklinksUsecase;
-use scraps_libs::model::context::Ctx;
-use scraps_libs::model::title::Title;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct BacklinkJson {
+    #[serde(flatten)]
+    scrap: ScrapRefJson,
+    kinds: Vec<LinkKindJson>,
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 struct BacklinksResponse {
-    results: Vec<ScrapKeyJson>,
+    results: Vec<BacklinkJson>,
     count: usize,
 }
 
 pub fn run(
-    title: &str,
+    key: &str,
     ctx: Option<&str>,
     json: bool,
     project_path: Option<&Path>,
@@ -36,41 +42,49 @@ pub fn run(
         path_resolver.output_dir(&config),
     ];
 
-    let scraps = read_scraps::to_all_scraps(&scraps_dir_path, &exclude_dirs)?;
-    let target_title = Title::from(title);
-    let target_ctx = ctx.map(Ctx::from);
+    let scraps = loader::load_scraps(&scraps_dir_path, &exclude_dirs)?;
+    let target_key = scrap_key(key, ctx);
 
     let usecase = LookupScrapBacklinksUsecase::new();
-    let results = usecase.execute(&scraps, &target_title, &target_ctx)?;
+    let results = usecase.execute(&scraps, &target_key)?;
 
-    let scrap_keys: Vec<ScrapKeyJson> = results
-        .into_iter()
-        .map(|r| ScrapKeyJson {
-            title: r.title.to_string(),
-            ctx: r.ctx.map(|c| c.to_string()),
+    let scrap_refs: Vec<BacklinkJson> = results
+        .iter()
+        .map(|r| BacklinkJson {
+            scrap: (&r.scrap).into(),
+            kinds: r.kinds.iter().copied().map(LinkKindJson::from).collect(),
         })
         .collect();
 
     if json {
-        let count = scrap_keys.len();
+        let count = scrap_refs.len();
         let response = BacklinksResponse {
-            results: scrap_keys,
+            results: scrap_refs,
             count,
         };
         writeln!(writer, "{}", serde_json::to_string(&response)?)?;
     } else {
-        if scrap_keys.is_empty() {
+        if scrap_refs.is_empty() {
             return Ok(());
         }
 
         let mut table = Table::new();
         table.load_style(NOTHING);
-        table.set_header(vec![Cell::new("Title".bold()), Cell::new("Context".bold())]);
+        table.set_header(vec![
+            Cell::new("Key".bold()),
+            Cell::new("Title".bold()),
+            Cell::new("Context".bold()),
+            Cell::new("Kinds".bold()),
+        ]);
 
-        for key in &scrap_keys {
+        for backlink in &scrap_refs {
+            let scrap = &backlink.scrap;
+            let kinds: Vec<&str> = backlink.kinds.iter().map(LinkKindJson::as_str).collect();
             table.add_row(vec![
-                Cell::new(&key.title),
-                Cell::new(key.ctx.as_deref().unwrap_or("")),
+                Cell::new(&scrap.key),
+                Cell::new(&scrap.title),
+                Cell::new(scrap.ctx.as_deref().unwrap_or("")),
+                Cell::new(kinds.join(",")),
             ]);
         }
         writeln!(writer, "{table}")?;
@@ -81,7 +95,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{temp_scrap_project, TempScrapProject};
+    use crate::test_fixtures::{TempScrapProject, temp_scrap_project};
     use rstest::rstest;
 
     #[rstest]
@@ -130,7 +144,11 @@ mod tests {
         assert_eq!(response.count, 2);
         assert_eq!(response.results.len(), 2);
 
-        let titles: Vec<&str> = response.results.iter().map(|r| r.title.as_str()).collect();
+        let titles: Vec<&str> = response
+            .results
+            .iter()
+            .map(|r| r.scrap.title.as_str())
+            .collect();
         assert!(titles.contains(&"rust"));
         assert!(titles.contains(&"clippy"));
     }
@@ -187,7 +205,7 @@ mod tests {
         let output = String::from_utf8(buf).unwrap();
         let response: BacklinksResponse = serde_json::from_str(output.trim()).unwrap();
         assert_eq!(response.count, 1);
-        assert_eq!(response.results[0].title, "Server");
+        assert_eq!(response.results[0].scrap.title, "Server");
     }
 
     #[rstest]
@@ -239,5 +257,41 @@ mod tests {
             &mut buf,
         );
         assert!(result.is_err());
+    }
+
+    #[rstest]
+    fn run_json_takes_a_key_and_names_each_backlink_by_key(
+        #[from(temp_scrap_project)] project: TempScrapProject,
+    ) {
+        project
+            .add_config(b"")
+            .add_scrap(
+                "tables/orders.md",
+                b"---\ntitle: Customer Orders\n---\n\nOne row per order.\n",
+            )
+            .add_scrap(
+                "metrics/revenue.md",
+                b"See [[tables/orders]] and [[tables/orders|the orders table]].\n",
+            );
+
+        let backlinks = |key: &str, ctx: Option<&str>| {
+            let mut buf = Vec::new();
+            run(
+                key,
+                ctx,
+                true,
+                Some(project.project_root.as_path()),
+                &mut buf,
+            )
+            .unwrap();
+            String::from_utf8(buf).unwrap()
+        };
+
+        let by_key = backlinks("tables/orders", None);
+        assert_eq!(
+            by_key.trim(),
+            r#"{"results":[{"key":"metrics/revenue","title":"revenue","ctx":"metrics","kinds":["link"]}],"count":1}"#
+        );
+        assert_eq!(backlinks("orders", Some("tables")), by_key);
     }
 }

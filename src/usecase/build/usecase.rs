@@ -4,10 +4,10 @@ use crate::usecase::progress::{Progress, Stage};
 use rayon::iter::IntoParallelIterator;
 use rayon::prelude::*;
 use scraps_libs::{
-    html::{self, EmbedMode},
-    model::{scrap::Scrap, tags::Tags},
+    html::{self, EmbedMode, LinkTargets},
+    model::scrap::Scrap,
 };
-use tracing::{span, Level};
+use tracing::{Level, span};
 
 use super::model::{
     backlinks_map::BacklinksMap,
@@ -44,34 +44,31 @@ impl BuildUsecase {
         progress.start_stage(&Stage::ReadScraps);
         let span_read_scraps = span!(Level::INFO, "read_scraps").entered();
 
-        let scrap_texts: HashMap<_, _> = scraps_with_ts
-            .iter()
-            .map(|(scrap, _)| (scrap.self_key(), scrap.md_text().to_string()))
-            .collect();
+        let link_targets = LinkTargets::new(scraps_with_ts.iter().map(|(scrap, _)| scrap));
 
         // Process README content
         let readme_content = readme_text
             .as_ref()
-            .map(|text| html::to_content(text, base_url, EmbedMode::Expand(&scrap_texts)));
+            .map(|text| html::to_content(text, &None, base_url, EmbedMode::Expand(&link_targets)));
 
         // Build ScrapDetails from pre-loaded data
         let scrap_details = scraps_with_ts
             .into_par_iter()
             .map(|(scrap, commited_ts)| {
-                ScrapDetail::new(scrap, commited_ts, base_url, &scrap_texts)
+                ScrapDetail::new(scrap, commited_ts, base_url, &link_targets)
             })
             .collect::<Vec<ScrapDetail>>();
-        let scrap_details = ScrapDetails::new(&scrap_details);
+        let scrap_details = ScrapDetails::new(scrap_details);
 
         let scraps = scrap_details.to_scraps();
         let backlinks_map = BacklinksMap::new(&scraps);
         let scraps_by_key: HashMap<_, _> = scraps
             .iter()
-            .map(|scrap| (scrap.self_key(), scrap.clone()))
+            .map(|scrap| (scrap.self_key(), scrap))
             .collect();
         let site_nav = SiteNav::new(
-            scraps.len(),
-            Tags::new(&scraps),
+            &scraps,
+            &backlinks_map,
             list_view_configs.build_search_index,
             timezone,
             readme_content.is_some(),
@@ -97,39 +94,21 @@ impl BuildUsecase {
         // generate html about page from README, when present
         if let Some(readme) = &readme_content {
             let span_generate_html_about = span!(Level::INFO, "generate_html_about").entered();
-            renderer.render_about(base_url, html_metadata, readme, &backlinks_map, &site_nav)?;
+            renderer.render_about(base_url, html_metadata, readme, &site_nav)?;
             span_generate_html_about.exit();
         }
 
         // generate html scraps
         let span_generate_html_scraps = span!(Level::INFO, "generate_html_scraps").entered();
-        scrap_details
-            .to_vec()
-            .into_par_iter()
-            .try_for_each(|scrap_detail| {
-                let _span_generate_html_scrap = span!(Level::INFO, "generate_html_scrap").entered();
-                renderer.render_scrap(
-                    base_url,
-                    html_metadata,
-                    &scrap_detail,
-                    &backlinks_map,
-                    &scraps_by_key,
-                    &site_nav,
-                )
-            })?;
-        span_generate_html_scraps.exit();
-
-        // generate html scraps index
-        let span_generate_html_scraps_index =
-            span!(Level::INFO, "generate_html_scraps_index").entered();
-        renderer.render_scraps_index(
+        renderer.render_scraps(
             base_url,
             html_metadata,
             &scrap_details,
             &backlinks_map,
+            &scraps_by_key,
             &site_nav,
         )?;
-        span_generate_html_scraps_index.exit();
+        span_generate_html_scraps.exit();
 
         // generate html tags index
         let span_generate_html_tags_index =
@@ -137,17 +116,8 @@ impl BuildUsecase {
         renderer.render_tags_index(base_url, html_metadata, &scraps, &backlinks_map, &site_nav)?;
         span_generate_html_tags_index.exit();
 
-        // generate html tags
-        let span_generate_html_tags = span!(Level::INFO, "generate_html_tags").entered();
-        site_nav.tags.iter().par_bridge().try_for_each(|tag| {
-            let _span_render_tag = span!(Level::INFO, "generate_html_tag").entered();
-            renderer.render_tag(base_url, html_metadata, tag, &backlinks_map, &site_nav)
-        })?;
-        span_generate_html_tags.exit();
-
         progress.complete_stage(&Stage::GenerateHtml, &{
-            index_page_count + scrap_details.len() + 1 + // tags index
-                site_nav.tags.len()
+            index_page_count + scrap_details.len() + 1 // tags index
         });
 
         // generate css
@@ -156,6 +126,16 @@ impl BuildUsecase {
         renderer.render_css(css_metadata)?;
         span_generate_css.exit();
         progress.complete_stage(&Stage::GenerateCss, &1);
+
+        // generate fonts
+        let span_generate_fonts = span!(Level::INFO, "generate_fonts").entered();
+        renderer.render_fonts()?;
+        span_generate_fonts.exit();
+
+        // generate js
+        let span_generate_js = span!(Level::INFO, "generate_js").entered();
+        renderer.render_js()?;
+        span_generate_js.exit();
 
         // generate search index json when build_search_index is true
         if list_view_configs.build_search_index {

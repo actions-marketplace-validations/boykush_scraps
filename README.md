@@ -36,7 +36,7 @@ scraps links "Configuration" --json
 scraps lint
 ```
 
-See the [Getting Started tutorial](https://boykush.github.io/scraps/scraps/tutorial/getting-started.html) for the full flow.
+See the [Getting Started tutorial](https://boykush.github.io/scraps/scraps/Tutorial/Getting%20Started.html) for the full flow.
 
 ## How it works
 
@@ -47,16 +47,25 @@ graph LR
   IR --> JSON[CLI JSON]
 ```
 
-Scraps reads `[[wiki-link]]`, `#[[tag]]`, `![[embed]]`, `[[Page#heading]]`, and `ctx_path` as typed primitives. The same source compiles to an HTML site for human readers and to JSON for scripts and AI agents.
+Scraps reads `[[wiki-link]]`, `#[[tag]]`, `![[embed]]`, `[[Page#heading]]`, and `ctx_path` as typed primitives. The same source compiles to an HTML site for human readers and to JSON for scripts and AI agents. The IR is kept under `.scraps/` next to `.scraps.toml`, so every command reads the wiki through it and an unchanged source is never parsed twice.
 
 ## AI integration
 
 CLI + JSON is the primary path — any shell-capable agent can query Scraps without an MCP client implementation. Bundled plugins provide agent-facing workflows:
 
 - [`llm-wiki`](plugins/llm-wiki) — Karpathy-style *Ingest / Query / Lint* skills for Claude Code and Codex, plus Claude Code agents for purpose-driven lint and the default Scraps LLM Wiki schema
+- [`pkm`](plugins/pkm) — Personal knowledge management skills for Claude Code: *learn* a source and record only what you understood, or *digest* an article into a short linked page
 - [`mcp-server`](plugins/mcp-server) — MCP server for MCP-compatible clients, shared across repositories via `scraps mcp serve --http`
 
-See the [AI integration guide](https://boykush.github.io/scraps/scraps/how-to/integrate-with-ai-assistants.html) for the trade-offs.
+Each plugin is also an [apm](https://github.com/microsoft/apm) package. Every version is tagged `<plugin>--v<version>` when it lands on `main`, independently of Scraps' own `v*` releases, so an `apm.yml` can pin one:
+
+```yaml
+dependencies:
+  apm:
+    - boykush/scraps/plugins/pkm#pkm--v<version>
+```
+
+See the [AI integration guide](https://boykush.github.io/scraps/scraps/How-to/Integrate%20with%20AI%20Assistants.html) for the trade-offs.
 
 ## Documentation
 
@@ -68,6 +77,10 @@ See the [AI integration guide](https://boykush.github.io/scraps/scraps/how-to/in
 <img src="https://github.com/boykush/scraps/blob/main/assets/dark_mode.png?raw=true" alt="static site dark mode" width="800">
 
 *Search, pagination, and Wiki-link navigation, themed with [Nord](https://www.nordtheme.com/).*
+
+<img src="https://github.com/boykush/scraps/blob/main/assets/neighbourhood_graph.png?raw=true" alt="neighbourhood graph on a scrap page" width="800">
+
+*Each scrap page draws its neighbourhood: backlinks on the left, links on the right, arrows pointing at the referenced scrap.*
 
 <details>
 <summary>Light mode</summary>

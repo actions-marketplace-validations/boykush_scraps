@@ -1,9 +1,8 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::error::ScrapsResult;
-use crate::service::tera_render::{render_to_file, resolve_template, user_template_glob};
+use crate::service::tera_render::{RenderOutput, resolve_template, user_template_glob};
 use crate::usecase::build::html::templates;
-use crate::usecase::build::model::backlinks_map::BacklinksMap;
 use crate::usecase::build::model::html::HtmlMetadata;
 use crate::usecase::build::model::site_nav::SiteNav;
 use scraps_libs::model::{base_url::BaseUrl, content::Content};
@@ -16,16 +15,16 @@ use super::serde::content::ContentTera;
 /// README grows into.
 pub struct AboutRender {
     tera: Tera,
-    output_about_dir_path: PathBuf,
+    output: RenderOutput,
 }
 
 impl AboutRender {
-    pub fn new(static_dir_path: &Path, output_dir_path: &Path) -> ScrapsResult<AboutRender> {
+    pub fn new(static_dir_path: &Path, output: &RenderOutput) -> ScrapsResult<AboutRender> {
         let tera = templates::about(&user_template_glob(static_dir_path, "*.html"))?;
 
         Ok(AboutRender {
             tera,
-            output_about_dir_path: output_dir_path.join("about"),
+            output: output.join("about"),
         })
     }
 
@@ -34,32 +33,29 @@ impl AboutRender {
         base_url: &BaseUrl,
         metadata: &HtmlMetadata,
         readme_content: &Content,
-        backlinks_map: &BacklinksMap,
         site_nav: &SiteNav,
     ) -> ScrapsResult<()> {
         let mut context = templates::context(base_url, metadata);
-        templates::insert_site_nav(&mut context, "about", site_nav, backlinks_map);
-        context.insert("readme_content", &ContentTera::from(readme_content.clone()));
+        templates::insert_site_nav(&mut context, site_nav, None, false);
+        context.insert("readme_content", &ContentTera::from(readme_content));
 
         let template_name = resolve_template(&self.tera, "about.html", "__builtins/about.html");
-        let file_path = self.output_about_dir_path.join("index.html");
-        render_to_file(&self.tera, template_name, &context, &file_path)
+        self.output
+            .render(&self.tera, template_name, &context, "index.html")
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::test_fixtures::{temp_scrap_project, TempScrapProject};
+    use crate::test_fixtures::{TempScrapProject, temp_scrap_project};
     use rstest::rstest;
-    use scraps_libs::html::{self, EmbedMode};
-    use scraps_libs::{
-        lang::LangCode, model::base_url::BaseUrl, model::scrap::Scrap, model::tags::Tags,
-    };
-    use std::collections::HashMap;
+    use scraps_libs::html::{self, EmbedMode, LinkTargets};
+    use scraps_libs::{lang::LangCode, model::base_url::BaseUrl, model::scrap::Scrap};
     use std::fs;
     use url::Url;
 
     use super::*;
+    use crate::usecase::build::model::backlinks_map::BacklinksMap;
 
     #[rstest]
     fn it_run(#[from(temp_scrap_project)] project: TempScrapProject) {
@@ -68,28 +64,29 @@ mod tests {
 
         let scrap1 = Scrap::new("intro", &None, "# Intro");
         let scraps = [scrap1.clone()];
-        let backlinks_map = BacklinksMap::new(&scraps);
-        let site_nav = SiteNav::new(scraps.len(), Tags::new(&scraps), true, chrono_tz::UTC, true);
-
-        let scrap_texts: HashMap<_, _> = scraps
-            .iter()
-            .map(|s| (s.self_key(), s.md_text().to_string()))
-            .collect();
-        let readme_content = html::to_content(
-            "# About this wiki\n\nhttps://example.com/\n",
-            &base_url,
-            EmbedMode::Expand(&scrap_texts),
+        let site_nav = SiteNav::new(
+            &scraps,
+            &BacklinksMap::new(&scraps),
+            true,
+            chrono_tz::UTC,
+            true,
         );
 
-        let render = AboutRender::new(&project.static_dir, &project.output_dir).unwrap();
+        let link_targets = LinkTargets::new(&scraps);
+        let readme_content = html::to_content(
+            "# About this wiki\n\nhttps://example.com/\n",
+            &None,
+            &base_url,
+            EmbedMode::Expand(&link_targets),
+        );
+
+        let render = AboutRender::new(
+            &project.static_dir,
+            &RenderOutput::Dir(project.output_dir.clone()),
+        )
+        .unwrap();
         render
-            .run(
-                &base_url,
-                &metadata,
-                &readme_content,
-                &backlinks_map,
-                &site_nav,
-            )
+            .run(&base_url, &metadata, &readme_content, &site_nav)
             .unwrap();
 
         let result = fs::read_to_string(project.output_path("about/index.html")).unwrap();

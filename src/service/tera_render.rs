@@ -1,15 +1,15 @@
-use std::fs::{self, File};
-use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use tera::{Context, Tera};
 
-use crate::error::{anyhow::Context as _, BuildError, ScrapsResult};
+use crate::error::{BuildError, ScrapsResult, anyhow::Context as _};
 
 /// Render `template_name` into `file_path`, creating parent directories first
 /// so callers can write into nested context/tag paths.
 ///
-/// tera renders in many small writes, so buffer them into one file write.
+/// Rendered in memory first so each page lands in one write: tera emits many
+/// small writes, and most pages outgrow a default-sized write buffer.
 pub fn render_to_file(
     tera: &Tera,
     template_name: &str,
@@ -21,10 +21,59 @@ pub fn render_to_file(
     }
     let write_failure = || BuildError::WriteFailure(file_path.to_path_buf());
 
-    let mut wtr = BufWriter::new(File::create(file_path).context(write_failure())?);
-    tera.render_to(template_name, context, &mut wtr)
+    let html = tera
+        .render(template_name, context)
         .context(write_failure())?;
-    wtr.flush().context(write_failure())
+    fs::write(file_path, html).context(write_failure())
+}
+
+/// Where a build's pages go. `Discard` still renders every template, so a
+/// check fails on the same template errors a build would, without a site.
+#[derive(Clone)]
+pub enum RenderOutput {
+    Dir(PathBuf),
+    Discard,
+}
+
+impl RenderOutput {
+    pub fn join(&self, path: impl AsRef<Path>) -> RenderOutput {
+        match self {
+            RenderOutput::Dir(dir) => RenderOutput::Dir(dir.join(path)),
+            RenderOutput::Discard => RenderOutput::Discard,
+        }
+    }
+
+    /// Render `template_name` to `file_path`, relative to this output.
+    pub fn render(
+        &self,
+        tera: &Tera,
+        template_name: &str,
+        context: &Context,
+        file_path: impl AsRef<Path>,
+    ) -> ScrapsResult<()> {
+        let file_path = file_path.as_ref();
+        match self {
+            RenderOutput::Dir(dir) => {
+                render_to_file(tera, template_name, context, &dir.join(file_path))
+            }
+            RenderOutput::Discard => tera
+                .render(template_name, context)
+                .map(drop)
+                .context(BuildError::RenderFailure(file_path.to_path_buf())),
+        }
+    }
+
+    /// Write `contents` as they are to `file_path`, relative to this output.
+    pub fn write(&self, file_path: impl AsRef<Path>, contents: &[u8]) -> ScrapsResult<()> {
+        let RenderOutput::Dir(dir) = self else {
+            return Ok(());
+        };
+        let file_path = dir.join(file_path);
+        if let Some(parent) = file_path.parent() {
+            fs::create_dir_all(parent).context(BuildError::CreateDir)?;
+        }
+        fs::write(&file_path, contents).context(BuildError::WriteFailure(file_path))
+    }
 }
 
 /// The `static/` glob tera loads user overrides from. A path that is not valid
@@ -46,7 +95,7 @@ pub fn resolve_template<'a>(tera: &Tera, user: &'a str, builtin: &'a str) -> &'a
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{temp_scrap_project, TempScrapProject};
+    use crate::test_fixtures::{TempScrapProject, temp_scrap_project};
     use rstest::rstest;
 
     fn tera_with(templates: Vec<(&str, &str)>) -> Tera {
@@ -79,10 +128,43 @@ mod tests {
         let result = render_to_file(&tera, "page.html", &Context::new(), &file_path);
 
         assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains(&file_path.to_string_lossy().to_string()));
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains(&file_path.to_string_lossy().to_string())
+        );
+    }
+
+    #[rstest]
+    fn render_output_dir_writes_under_the_directory(
+        #[from(temp_scrap_project)] project: TempScrapProject,
+    ) {
+        let tera = tera_with(vec![("page.html", "hello")]);
+        let output = RenderOutput::Dir(project.output_dir.clone()).join("nested");
+
+        output
+            .render(&tera, "page.html", &Context::new(), "page.html")
+            .unwrap();
+
+        assert_eq!(
+            fs::read_to_string(project.output_path("nested/page.html")).unwrap(),
+            "hello"
+        );
+    }
+
+    #[rstest]
+    fn render_output_discard_reports_template_errors() {
+        let tera = tera_with(vec![("ok.html", "hello"), ("bad.html", "{{ missing }}")]);
+        let output = RenderOutput::Discard.join("nested");
+
+        assert!(
+            output
+                .render(&tera, "ok.html", &Context::new(), "ok.html")
+                .is_ok()
+        );
+        let result = output.render(&tera, "bad.html", &Context::new(), "bad.html");
+        assert!(result.unwrap_err().to_string().contains("bad.html"));
     }
 
     #[rstest]

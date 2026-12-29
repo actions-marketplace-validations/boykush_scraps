@@ -1,7 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::error::ScrapsResult;
-use crate::service::tera_render::{render_to_file, resolve_template, user_template_glob};
+use crate::service::tera_render::{RenderOutput, resolve_template, user_template_glob};
 use crate::usecase::build::model::backlinks_map::BacklinksMap;
 use crate::usecase::build::model::html::HtmlMetadata;
 use crate::usecase::build::model::site_nav::SiteNav;
@@ -16,16 +16,18 @@ use super::serde::tags::TagsTera;
 
 pub struct TagsIndexRender {
     tera: Tera,
-    output_tags_dir_path: PathBuf,
+    output: RenderOutput,
 }
 
 impl TagsIndexRender {
-    pub fn new(static_dir_path: &Path, output_dir_path: &Path) -> ScrapsResult<TagsIndexRender> {
+    pub fn new(static_dir_path: &Path, output: &RenderOutput) -> ScrapsResult<TagsIndexRender> {
         let tera = templates::tags_index(&user_template_glob(static_dir_path, "*.html"))?;
 
         Ok(TagsIndexRender {
             tera,
-            output_tags_dir_path: output_dir_path.join("tags"),
+            // Not `tags/`: that directory holds one page per tag, and a
+            // listing inside it would sit where a tag named `index` is written.
+            output: output.join("all-tags"),
         })
     }
 
@@ -38,19 +40,19 @@ impl TagsIndexRender {
         site_nav: &SiteNav,
     ) -> ScrapsResult<()> {
         let mut context = templates::context(base_url, metadata);
-        templates::insert_site_nav(&mut context, "", site_nav, backlinks_map);
+        templates::insert_site_nav(&mut context, site_nav, None, false);
         context.insert("tags", &TagsTera::new(&Tags::new(scraps), backlinks_map));
 
         let template_name =
             resolve_template(&self.tera, "tags_index.html", "__builtins/tags_index.html");
-        let file_path = self.output_tags_dir_path.join("index.html");
-        render_to_file(&self.tera, template_name, &context, &file_path)
+        self.output
+            .render(&self.tera, template_name, &context, "index.html")
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::test_fixtures::{temp_scrap_project, TempScrapProject};
+    use crate::test_fixtures::{TempScrapProject, temp_scrap_project};
     use crate::usecase::build::model::backlinks_map::BacklinksMap;
     use rstest::rstest;
     use scraps_libs::{lang::LangCode, model::base_url::BaseUrl};
@@ -83,19 +85,23 @@ mod tests {
 
         let backlinks_map = BacklinksMap::new(&scraps);
         let site_nav = SiteNav::new(
-            scraps.len(),
-            Tags::new(&scraps),
+            &scraps,
+            &BacklinksMap::new(&scraps),
             true,
             chrono_tz::UTC,
             false,
         );
 
-        let render = TagsIndexRender::new(&project.static_dir, &project.output_dir).unwrap();
+        let render = TagsIndexRender::new(
+            &project.static_dir,
+            &RenderOutput::Dir(project.output_dir.clone()),
+        )
+        .unwrap();
         render
             .run(&base_url, &metadata, &scraps, &backlinks_map, &site_nav)
             .unwrap();
 
-        let result1 = fs::read_to_string(project.output_path("tags/index.html")).unwrap();
+        let result1 = fs::read_to_string(project.output_path("all-tags/index.html")).unwrap();
         assert_eq!(
             result1,
             "<a href=\"./tag1.html\">tag1</a><a href=\"./tag2.html\">tag2</a>"
